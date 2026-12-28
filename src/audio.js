@@ -1,0 +1,341 @@
+// HELLGATE audio: every sound is synthesized live through WebAudio. No samples.
+// SFX are one-shot synth voices; the soundtrack is a look-ahead step sequencer
+// driving distorted power-chord chugs, double-kick, snare and hat.
+
+const midi = (m) => 440 * Math.pow(2, (m - 69) / 12);
+const E2 = 40; // low E
+
+// 32-step (2 bar) patterns. bass: semitone offsets from E2 (null = rest).
+const TRACKS = [
+  {
+    bpm: 174,
+    kick: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 3, 11, 19, 27],
+    snare: [4, 12, 20, 28, 31],
+    bass: [0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 5, 3, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 7, 5, 3, 0],
+    stab: { 0: 0, 16: 0, 24: 5 },
+  },
+  {
+    bpm: 180,
+    kick: [0, 1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 14, 16, 17, 18, 19, 20, 22, 24, 25, 26, 27, 28, 30],
+    snare: [4, 12, 20, 28],
+    bass: [0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 5, 3, 2, 0, 1, 0, 0, 1, 0, 0, 0, 6, 0, 0, 0, 5, 3, 0, 2, 1, 0],
+    stab: { 0: 0, 8: 1, 16: 0, 24: 3 },
+  },
+  {
+    bpm: 186,
+    kick: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 25, 26, 27, 28, 29, 30, 31],
+    snare: [4, 12, 20, 28],
+    bass: [0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 6, 5, 3, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 7, 5, 0, 0, 6, 0],
+    stab: { 0: 0, 4: 0, 12: 0, 16: 0, 20: 6, 28: 7 },
+  },
+];
+
+export class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.enabled = true;
+    this.muted = false;
+    this.musicVolume = 0.6;
+    this.sfxVolume = 0.9;
+    this.track = 0;
+    this.intensity = 1; // 0 = menu/idle, 1 = combat
+    this._timer = null;
+    this._step = 0;
+    this._next = 0;
+    this._noise = null;
+  }
+
+  init() {
+    if (this.ctx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { this.enabled = false; return; }
+    try { this.ctx = new AC(); } catch (e) { this.enabled = false; return; }
+    const ctx = this.ctx;
+    // master chain
+    this.comp = ctx.createDynamicsCompressor();
+    this.comp.threshold.value = -16; this.comp.knee.value = 18; this.comp.ratio.value = 5; this.comp.attack.value = 0.004; this.comp.release.value = 0.18;
+    this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : 1;
+    this.comp.connect(this.master); this.master.connect(ctx.destination);
+    this.sfxBus = ctx.createGain(); this.sfxBus.gain.value = this.sfxVolume; this.sfxBus.connect(this.comp);
+    this.musicBus = ctx.createGain(); this.musicBus.gain.value = 0; this.musicBus.connect(this.comp);
+    this.musicFilter = ctx.createBiquadFilter(); this.musicFilter.type = 'lowpass'; this.musicFilter.frequency.value = 18000;
+    // noise buffer (1.5 s white noise)
+    const len = Math.floor(ctx.sampleRate * 1.5);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this._noise = buf;
+    // distortion curve
+    const n = 1024, curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = Math.tanh(x * 5.5); }
+    this._dist = curve;
+    this._next = ctx.currentTime + 0.08;
+    this._apply_music_gain();
+    this._timer = setInterval(() => this._tick(), 25);
+  }
+
+  resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); }
+
+  set_muted(m) { this.muted = m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, 0.03); }
+  set_music_volume(v) { this.musicVolume = v; this._apply_music_gain(); }
+  set_sfx_volume(v) { this.sfxVolume = v; if (this.sfxBus) this.sfxBus.gain.value = v; }
+
+  _apply_music_gain() {
+    if (!this.ctx) return;
+    const target = (this.muted ? 0 : 1) * this.musicVolume * (this.intensity > 0 ? 0.42 : 0.22);
+    this.musicBus.gain.setTargetAtTime(target, this.ctx.currentTime, 0.08);
+  }
+  set_intensity(v) { this.intensity = v; this._apply_music_gain(); if (this.musicFilter) this.musicFilter.frequency.setTargetAtTime(v > 0 ? 18000 : 5000, this.ctx.currentTime, 0.2); }
+  set_track(i) { this.track = i % TRACKS.length; this._step = 0; this._apply_music_gain(); }
+
+  // ------------------------------------------------------------ low-level voices
+  _env(g, t, a, peak, d, dest) {
+    g.gain.cancelScheduledValues(t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
+    g.connect(dest || this.sfxBus);
+  }
+  _tone(type, f0, f1, dur, vol, opts = {}) {
+    const ctx = this.ctx, t = (opts.t ?? ctx.currentTime) + (opts.delay || 0);
+    const o = ctx.createOscillator(); o.type = type;
+    o.frequency.setValueAtTime(Math.max(1, f0), t);
+    if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur * (opts.glide || 1));
+    const g = ctx.createGain();
+    o.connect(g);
+    let out = g;
+    if (opts.lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = opts.lp; g.connect(f); out = f; }
+    this._env(g, t, opts.a ?? 0.004, vol, dur, out);
+    o.start(t); o.stop(t + dur + 0.08);
+    return o;
+  }
+  _noise_hit(dur, vol, opts = {}) {
+    const ctx = this.ctx, t = (opts.t ?? ctx.currentTime) + (opts.delay || 0);
+    const s = ctx.createBufferSource(); s.buffer = this._noise; s.loop = true;
+    s.playbackRate.value = opts.rate || 1;
+    const f = ctx.createBiquadFilter(); f.type = opts.type || 'bandpass';
+    f.frequency.setValueAtTime(Math.max(20, opts.f0 || 1200), t);
+    if (opts.f1) f.frequency.exponentialRampToValueAtTime(Math.max(20, opts.f1), t + dur * (opts.sweep || 1));
+    f.Q.value = opts.q ?? 0.9;
+    const g = ctx.createGain();
+    s.connect(f); f.connect(g);
+    this._env(g, t, opts.a ?? 0.003, vol, dur, opts.dest || this.sfxBus);
+    s.start(t, Math.random() * 0.8); s.stop(t + dur + 0.1);
+    return s;
+  }
+
+  // ------------------------------------------------------------ SFX
+  play(name, vol = 1, pitch = 1) {
+    if (!this.enabled || !this.ctx || this.muted) return;
+    const fn = SFX[name];
+    if (fn) { this.resume(); fn(this, vol, pitch); }
+  }
+
+  // ------------------------------------------------------------ music
+  _tick() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const tr = TRACKS[this.track];
+    const stepDur = 60 / tr.bpm / 4;
+    while (this._next < this.ctx.currentTime + 0.14) {
+      if (this._next < this.ctx.currentTime - 0.25) this._next = this.ctx.currentTime + 0.03; // recover after tab sleep
+      this._sched(tr, this._step % 32, this._next, stepDur);
+      this._step++;
+      this._next += stepDur;
+    }
+  }
+
+  _sched(tr, s, t, stepDur) {
+    const loud = this.intensity > 0 ? 1 : 0.55;
+    if (tr.kick.includes(s)) this._kick(t, 0.85 * loud);
+    if (tr.snare.includes(s)) this._snare(t, 0.62 * loud);
+    if (s % 2 === 0) this._hat(t, (s % 4 === 2 ? 0.22 : 0.12) * loud, s % 8 === 6);
+    const n = tr.bass[s];
+    if (n !== null && n !== undefined) this._chug(t, midi(E2 + n), 0.105, (s % 4 === 0 ? 0.26 : 0.2) * loud, s % 4 === 0);
+    if (tr.stab[s] !== undefined) this._stab(t, midi(E2 + tr.stab[s]), 0.42, 0.16 * loud);
+  }
+
+  _kick(t, vol) {
+    const ctx = this.ctx;
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(165, t); o.frequency.exponentialRampToValueAtTime(46, t + 0.085);
+    const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+    o.connect(g); g.connect(this.musicBus); o.start(t); o.stop(t + 0.2);
+    this._noise_hit(0.02, vol * 0.25, { t, f0: 2400, q: 0.7, dest: this.musicBus });
+  }
+  _snare(t, vol) {
+    this._noise_hit(0.15, vol, { t, f0: 1900, type: 'bandpass', q: 0.7, dest: this.musicBus });
+    const ctx = this.ctx;
+    const o = ctx.createOscillator(); o.type = 'triangle';
+    o.frequency.setValueAtTime(210, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.07);
+    const g = ctx.createGain(); g.gain.setValueAtTime(vol * 0.55, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+    o.connect(g); g.connect(this.musicBus); o.start(t); o.stop(t + 0.12);
+  }
+  _hat(t, vol, open) {
+    this._noise_hit(open ? 0.14 : 0.032, vol, { t, f0: 7800, type: 'highpass', q: 0.5, dest: this.musicBus });
+  }
+  _chug(t, freq, dur, vol, accent) {
+    const ctx = this.ctx;
+    const out = ctx.createGain();
+    const shaper = ctx.createWaveShaper(); shaper.curve = this._dist; shaper.oversample = '2x';
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(accent ? 2200 : 1300, t); lp.frequency.exponentialRampToValueAtTime(accent ? 900 : 520, t + dur);
+    lp.Q.value = 1.4;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const pre = ctx.createGain(); pre.gain.value = 0.55;
+    for (const [mul, det, type, lv] of [[1, 0, 'sawtooth', 1], [1, 7, 'sawtooth', 0.8], [0.5, 0, 'square', 0.5]]) {
+      const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq * mul; o.detune.value = det;
+      const og = ctx.createGain(); og.gain.value = lv;
+      o.connect(og); og.connect(pre); o.start(t); o.stop(t + dur + 0.08);
+    }
+    pre.connect(shaper); shaper.connect(lp); lp.connect(g); g.connect(this.musicBus);
+  }
+  _stab(t, freq, dur, vol) {
+    const ctx = this.ctx;
+    const shaper = ctx.createWaveShaper(); shaper.curve = this._dist; shaper.oversample = '2x';
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(2600, t); lp.frequency.exponentialRampToValueAtTime(800, t + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.008);
+    g.gain.setValueAtTime(vol, t + dur * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const pre = ctx.createGain(); pre.gain.value = 0.32;
+    for (const mul of [1, 1.4983, 2, 3]) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = freq * mul; o.detune.value = (Math.random() - 0.5) * 10;
+      o.connect(pre); o.start(t); o.stop(t + dur + 0.1);
+    }
+    pre.connect(shaper); shaper.connect(lp); lp.connect(g); g.connect(this.musicBus);
+  }
+}
+
+// Each SFX receives (engine, volume, pitch).
+const SFX = {
+  ripper(a, v) {
+    a._noise_hit(0.07, 0.42 * v, { f0: 2100, f1: 750, q: 0.8, sweep: 0.9 });
+    a._tone('square', 160, 58, 0.06, 0.3 * v, { lp: 900 });
+    a._tone('sine', 120, 45, 0.09, 0.35 * v);
+  },
+  scatter(a, v) {
+    a._noise_hit(0.32, 0.95 * v, { f0: 2600, f1: 190, type: 'lowpass', q: 0.6 });
+    a._noise_hit(0.1, 0.5 * v, { f0: 900, q: 0.7 });
+    a._tone('sine', 135, 36, 0.26, 0.9 * v);
+    a._tone('sawtooth', 90, 40, 0.12, 0.35 * v, { lp: 500 });
+  },
+  vulcan(a, v) {
+    a._noise_hit(0.045, 0.34 * v, { f0: 2500, f1: 800, q: 0.9, sweep: 0.8 });
+    a._tone('square', 155, 64, 0.045, 0.26 * v, { lp: 1000 });
+    a._tone('sine', 100, 48, 0.06, 0.22 * v);
+  },
+  thump(a, v) {
+    a._tone('sine', 150, 42, 0.24, 0.85 * v);
+    a._tone('sawtooth', 85, 40, 0.16, 0.3 * v, { lp: 450 });
+    a._noise_hit(0.15, 0.4 * v, { f0: 520, f1: 110, type: 'lowpass' });
+  },
+  nova(a, v) {
+    a._tone('sawtooth', 2700, 160, 0.36, 0.36 * v, { glide: 0.7 });
+    a._tone('square', 540, 70, 0.32, 0.26 * v, { lp: 1500 });
+    a._noise_hit(0.3, 0.5 * v, { f0: 3400, f1: 500, type: 'bandpass', q: 1.4 });
+    a._tone('sine', 95, 32, 0.42, 0.8 * v);
+  },
+  explosion(a, v) {
+    a._noise_hit(0.85, 1.0 * v, { f0: 1500, f1: 55, type: 'lowpass', q: 0.5 });
+    a._noise_hit(0.25, 0.55 * v, { f0: 320, q: 0.6 });
+    a._tone('sine', 115, 26, 0.55, 0.95 * v);
+    a._tone('sawtooth', 70, 28, 0.3, 0.35 * v, { lp: 380 });
+  },
+  fireball_hit(a, v) {
+    a._noise_hit(0.38, 0.55 * v, { f0: 1300, f1: 140, type: 'lowpass', q: 0.6 });
+    a._tone('sine', 170, 48, 0.26, 0.55 * v);
+  },
+  imp_fire(a, v) {
+    a._noise_hit(0.34, 0.4 * v, { f0: 420, f1: 1500, type: 'bandpass', q: 1.2, sweep: 0.55 });
+    a._tone('sawtooth', 320, 140, 0.3, 0.22 * v, { lp: 1100 });
+  },
+  grunt_shot(a, v) {
+    a._noise_hit(0.08, 0.34 * v, { f0: 1700, f1: 600, q: 0.8 });
+    a._tone('square', 210, 80, 0.07, 0.2 * v, { lp: 900 });
+  },
+  enemy_pain(a, v, p = 1) {
+    a._tone('sawtooth', 250 * p, 120 * p, 0.14, 0.34 * v, { lp: 1400 });
+    a._noise_hit(0.1, 0.22 * v, { f0: 700 * p, q: 1.4 });
+  },
+  enemy_die(a, v, p = 1) {
+    a._tone('sawtooth', 270 * p, 52 * p, 0.44, 0.38 * v, { lp: 1300, glide: 0.85 });
+    a._noise_hit(0.4, 0.4 * v, { f0: 1000 * p, f1: 120, type: 'lowpass' });
+    a._tone('sine', 120 * p, 38, 0.4, 0.4 * v);
+  },
+  brute_growl(a, v, p = 1) {
+    a._tone('sawtooth', 125 * p, 82 * p, 0.36, 0.4 * v, { lp: 700 });
+    a._tone('sawtooth', 128 * p, 76 * p, 0.34, 0.28 * v, { lp: 800, delay: 0.02 });
+    a._noise_hit(0.28, 0.28 * v, { f0: 320, q: 1.1 });
+  },
+  tyrant_roar(a, v) {
+    a._tone('sawtooth', 92, 58, 0.95, 0.55 * v, { lp: 900, glide: 0.7 });
+    a._tone('sawtooth', 138, 70, 0.9, 0.4 * v, { lp: 1100, glide: 0.8, delay: 0.03 });
+    a._tone('square', 46, 34, 1.0, 0.35 * v, { lp: 300 });
+    a._noise_hit(0.85, 0.42 * v, { f0: 380, f1: 170, type: 'bandpass', q: 0.8 });
+  },
+  tyrant_die(a, v) {
+    a._tone('sawtooth', 180, 34, 1.15, 0.6 * v, { lp: 1000, glide: 0.8 });
+    a._tone('sawtooth', 240, 40, 1.05, 0.4 * v, { lp: 900, glide: 0.7, delay: 0.04 });
+    a._noise_hit(1.1, 0.5 * v, { f0: 900, f1: 90, type: 'lowpass' });
+    a._tone('sine', 110, 24, 0.9, 0.7 * v);
+  },
+  player_hurt(a, v) {
+    a._tone('square', 310, 100, 0.13, 0.4 * v, { lp: 1200 });
+    a._noise_hit(0.12, 0.42 * v, { f0: 640, q: 0.7 });
+  },
+  player_die(a, v) {
+    a._tone('sawtooth', 330, 38, 1.05, 0.5 * v, { lp: 1200, glide: 0.9 });
+    a._noise_hit(0.8, 0.4 * v, { f0: 800, f1: 80, type: 'lowpass' });
+  },
+  pickup(a, v) {
+    a._tone('sine', 660, 990, 0.08, 0.3 * v);
+    a._tone('sine', 990, 1320, 0.09, 0.26 * v, { delay: 0.06 });
+  },
+  weapon_pickup(a, v) {
+    [440, 554, 659, 880, 1108].forEach((f, i) => a._tone('square', f, f, 0.1, 0.2 * v, { lp: 2200, delay: i * 0.055 }));
+    a._noise_hit(0.12, 0.25 * v, { f0: 3000, q: 1 });
+  },
+  ammo(a, v) {
+    a._noise_hit(0.03, 0.3 * v, { f0: 3200, q: 1.5 });
+    a._noise_hit(0.035, 0.28 * v, { f0: 2400, q: 1.5, delay: 0.07 });
+  },
+  exit_locked(a, v) {
+    a._tone('square', 110, 104, 0.16, 0.22 * v, { lp: 600 });
+    a._tone('square', 104, 98, 0.18, 0.2 * v, { lp: 600, delay: 0.18 });
+  },
+  exit_unlock(a, v) {
+    [110, 164.8, 220, 329.6].forEach((f, i) => a._tone('sawtooth', f, f * 1.01, 0.9, 0.2 * v, { lp: 1600, delay: i * 0.07, a: 0.03 }));
+    a._noise_hit(0.7, 0.3 * v, { f0: 500, f1: 2600, type: 'bandpass', q: 1.2, sweep: 0.8, a: 0.1 });
+  },
+  level_clear(a, v) {
+    [220, 261.6, 329.6, 440, 523.3, 659.3].forEach((f, i) => a._tone('square', f, f, 0.28, 0.18 * v, { lp: 2400, delay: i * 0.11 }));
+    a._tone('sawtooth', 82.4, 82.4, 1.2, 0.25 * v, { lp: 700 });
+  },
+  dash(a, v) {
+    a._noise_hit(0.22, 0.42 * v, { f0: 500, f1: 2600, q: 1.1, sweep: 0.8 });
+    a._tone('sine', 180, 420, 0.16, 0.12 * v);
+  },
+  jump(a, v) { a._tone('sine', 190, 300, 0.09, 0.14 * v); },
+  land(a, v) { a._tone('sine', 110, 60, 0.07, 0.22 * v); a._noise_hit(0.05, 0.15 * v, { f0: 400, q: 0.7 }); },
+  step(a, v) {
+    a._noise_hit(0.045, 0.13 * v, { f0: 260 + Math.random() * 120, type: 'lowpass', q: 0.8 });
+    a._tone('sine', 78, 50, 0.05, 0.12 * v);
+  },
+  switch(a, v) {
+    a._noise_hit(0.04, 0.28 * v, { f0: 2600, q: 1.2 });
+    a._noise_hit(0.05, 0.22 * v, { f0: 1700, q: 1.2, delay: 0.06 });
+  },
+  no_ammo(a, v) {
+    a._noise_hit(0.025, 0.26 * v, { f0: 2200, q: 1.2 });
+    a._tone('square', 90, 80, 0.05, 0.14 * v, { lp: 500 });
+  },
+  menu_click(a, v) {
+    a._tone('square', 520, 760, 0.07, 0.18 * v, { lp: 2000 });
+  },
+  locked(a, v) {
+    a._tone('square', 150, 120, 0.1, 0.2 * v, { lp: 800 });
+  },
+  fire_loop(a, v) {
+    a._tone('sawtooth', 120, 70, 0.3, 0.25 * v, { lp: 600 });
+    a._noise_hit(0.3, 0.3 * v, { f0: 500, q: 0.7 });
+  },
+};

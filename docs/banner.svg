@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-label="HELLGATE — a fast-paced retro browser FPS. Rip. Cleanse. Survive.">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="46%" r="75%">
+      <stop offset="0" stop-color="#3a0c06"/>
+      <stop offset="0.42" stop-color="#190605"/>
+      <stop offset="1" stop-color="#050202"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="52%" r="40%">
+      <stop offset="0" stop-color="#ff4a1c" stop-opacity="0.40"/>
+      <stop offset="0.55" stop-color="#b3210c" stop-opacity="0.15"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3dd"/>
+      <stop offset="0.58" stop-color="#f0dcc0"/>
+      <stop offset="1" stop-color="#cfae8d"/>
+    </linearGradient>
+    <linearGradient id="gate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff6a2c"/>
+      <stop offset="0.5" stop-color="#ff3b1f"/>
+      <stop offset="1" stop-color="#b81c0c"/>
+    </linearGradient>
+    <linearGradient id="floorfade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff5a22" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ff5a22" stop-opacity="0.30"/>
+    </linearGradient>
+    <pattern id="hazard" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="18" height="18" fill="#0a0403"/>
+      <rect width="8" height="18" fill="#e8962a"/>
+    </pattern>
+    <filter id="softglow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="9" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="print" x="-10%" y="-10%" width="120%" height="150%">
+      <feDropShadow dx="0" dy="6" stdDeviation="0" flood-color="#170403"/>
+      <feDropShadow dx="0" dy="13" stdDeviation="0" flood-color="#070101"/>
+    </filter>
+    <clipPath id="frame"><rect width="1280" height="360"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#frame)">
+    <rect width="1280" height="360" fill="url(#bg)"/>
+    <rect width="1280" height="360" fill="url(#glow)"/>
+
+    <!-- portal arch behind the wordmark -->
+    <g opacity="0.62" filter="url(#softglow)">
+      <path d="M332 360 L332 192 C332 128 424 94 640 94 C856 94 948 128 948 192 L948 360" fill="none" stroke="#6e180c" stroke-width="22"/>
+      <path d="M332 360 L332 192 C332 128 424 94 640 94 C856 94 948 128 948 192 L948 360" fill="none" stroke="#ff5a25" stroke-width="3" stroke-dasharray="3 15" opacity="0.85"/>
+      <path d="M374 360 L374 204 C374 148 458 116 640 116 C822 116 906 148 906 204 L906 360" fill="none" stroke="#350c07" stroke-width="13"/>
+    </g>
+
+    <!-- perspective floor grid -->
+    <g opacity="0.5">
+      <rect x="0" y="286" width="1280" height="65" fill="url(#floorfade)"/>
+      <g stroke="#ff6a2a" stroke-width="1.2" opacity="0.4" fill="none">
+        <path d="M90 351 L640 290 L1190 351"/>
+        <path d="M210 351 L640 290 L1070 351"/>
+        <path d="M350 351 L640 290 L930 351"/>
+        <path d="M0 312 L1280 312" opacity="0.45"/>
+        <path d="M0 332 L1280 332" opacity="0.6"/>
+      </g>
+    </g>
+
+    <!-- hazard strips -->
+    <g opacity="0.92">
+      <rect x="0" y="0" width="1280" height="9" fill="url(#hazard)"/>
+      <rect x="0" y="351" width="1280" height="9" fill="url(#hazard)"/>
+      <polygon points="0,9 1280,9 0,48" fill="#000" opacity="0.32"/>
+      <polygon points="1280,9 1280,52 0,48" fill="#000" opacity="0.22"/>
+    </g>
+
+    <!-- corner brackets -->
+    <g fill="none" stroke="#ff8a3a" stroke-width="3" opacity="0.75">
+      <path d="M26 70 L26 26 L70 26"/>
+      <path d="M1210 26 L1254 26 L1254 70"/>
+      <path d="M26 290 L26 334 L70 334"/>
+      <path d="M1210 334 L1254 334 L1254 290"/>
+    </g>
+
+    <!-- kicker -->
+    <text x="640" y="66" text-anchor="middle" font-family="'Courier New', Courier, monospace" font-weight="700" font-size="16" letter-spacing="6" fill="#ffb03a">A FAST-PACED RETRO BROWSER FPS</text>
+
+    <!-- main wordmark -->
+    <g filter="url(#print)">
+      <text x="636" y="210" text-anchor="middle" font-family="Impact, 'Arial Black', 'Franklin Gothic Heavy', sans-serif" font-size="138" letter-spacing="9">
+        <tspan fill="url(#hell)">HELL</tspan><tspan fill="url(#gate)">GATE</tspan>
+      </text>
+    </g>
+    <text x="636" y="210" text-anchor="middle" font-family="Impact, 'Arial Black', 'Franklin Gothic Heavy', sans-serif" font-size="138" letter-spacing="9" fill="none" stroke="#fff" stroke-opacity="0.16" stroke-width="1.1">HELLGATE</text>
+
+    <!-- tagline -->
+    <g font-family="Impact, 'Arial Black', sans-serif" font-size="26" letter-spacing="9" text-anchor="middle">
+      <text x="412" y="258" fill="#ffb03a">RIP</text>
+      <circle cx="494" cy="249" r="3.4" fill="#8a4a26"/>
+      <text x="602" y="258" fill="#ffb03a">CLEANSE</text>
+      <circle cx="726" cy="249" r="3.4" fill="#8a4a26"/>
+      <text x="842" y="258" fill="#ffb03a">SURVIVE</text>
+    </g>
+
+    <!-- stat lines -->
+    <g font-family="'Courier New', Courier, monospace" font-weight="700" text-anchor="middle">
+      <text x="640" y="310" font-size="13" letter-spacing="3" fill="#e4cdb4">3 SECTORS  <tspan fill="#ff5a25">/</tspan>  5 WEAPONS  <tspan fill="#ff5a25">/</tspan>  50 DEMONS  <tspan fill="#ff5a25">/</tspan>  0 ASSET FILES</text>
+      <text x="640" y="331" font-size="9.5" letter-spacing="4" fill="#a8886f">THREE.JS · WEBGL · PROCEDURAL PIXEL ART · SYNTHESIZED METAL</text>
+    </g>
+  </g>
+</svg>

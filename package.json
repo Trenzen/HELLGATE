@@ -1,0 +1,20 @@
+{
+  "name": "hellgate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HELLGATE - a fast, old-school browser FPS",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "start": "node server.mjs",
+    "dev": "node scripts/build.mjs && node server.mjs",
+    "validate": "node scripts/validate-levels.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

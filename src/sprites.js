@@ -1,0 +1,675 @@
+// Pixel-art sprites: demons (frames + corpses) and pickups. Everything is drawn
+// procedurally onto small canvases and rendered as crisp nearest-filtered sprites.
+import * as THREE from 'three';
+import { make_canvas, rng } from './textures.js';
+
+const OUT = '#130a0a';
+
+function r(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
+function ell(g, cx, cy, rx, ry, c, rot = 0) {
+  g.fillStyle = c; g.beginPath(); g.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2); g.fill();
+}
+function oell(g, cx, cy, rx, ry, fill, ol = OUT, ow = 1.6) {
+  ell(g, cx, cy, rx + ow, ry + ow, ol); ell(g, cx, cy, rx, ry, fill);
+}
+function poly(g, pts, c) {
+  g.fillStyle = c; g.beginPath();
+  pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+  g.closePath(); g.fill();
+}
+function limb(g, x1, y1, x2, y2, w, c, ol = OUT, ow = 2) {
+  g.lineCap = 'round';
+  g.strokeStyle = ol; g.lineWidth = w + ow * 2;
+  g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  g.strokeStyle = c; g.lineWidth = w;
+  g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+}
+function curve(g, pts, w, c, ol = null) {
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  if (ol) {
+    g.strokeStyle = ol; g.lineWidth = w + 3;
+    g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+  }
+  g.strokeStyle = c; g.lineWidth = w;
+  g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+}
+function glow_ball(g, x, y, r0, cols) {
+  for (let i = 0; i < cols.length; i++) {
+    const rr = r0 * (1 - i / cols.length * 0.72);
+    g.fillStyle = cols[i];
+    g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill();
+  }
+}
+function star_flash(g, x, y, size, seed = 1) {
+  const R = rng(seed);
+  // radial glow
+  const gr = g.createRadialGradient(x, y, 0, x, y, size);
+  gr.addColorStop(0, 'rgba(255,250,220,0.95)');
+  gr.addColorStop(0.4, 'rgba(255,190,70,0.8)');
+  gr.addColorStop(1, 'rgba(255,90,10,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(x, y, size, 0, Math.PI * 2); g.fill();
+  // spikes
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + R() * 0.5;
+    const len = size * (0.55 + R() * 0.55);
+    const w = 2 + R() * 2.5;
+    const nx = Math.cos(a + Math.PI / 2) * w, ny = Math.sin(a + Math.PI / 2) * w;
+    poly(g, [[x + Math.cos(a) * len, y + Math.sin(a) * len], [x + nx, y + ny], [x - nx, y - ny]], i % 2 ? '#ffd24a' : '#ff8a1e');
+  }
+  g.fillStyle = '#fff6d8'; g.beginPath(); g.arc(x, y, size * 0.28, 0, Math.PI * 2); g.fill();
+}
+
+function sprite_tex(canvas) {
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  t.minFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
+
+// ============================================================ GRUNT (armored undead trooper)
+function grunt_frame(mode) {
+  const c = make_canvas(64, 80), g = c.getContext('2d');
+  const sw = mode === 'walkB' ? 3 : -3;
+  const bob = 0;
+  // legs
+  for (const side of [-1, 1]) {
+    const o = side < 0 ? -sw : sw;
+    const lx = side < 0 ? 20 : 35;
+    r(g, lx + o, 60, 9, 17, OUT);
+    r(g, lx + 1 + o, 60, 7, 15, '#39432b');
+    r(g, lx + 1 + o, 60, 2, 14, '#55633c');
+    r(g, lx + o - 2, 73, 13, 7, OUT);
+    r(g, lx - 1 + o, 74, 11, 5, '#1a1512');
+    r(g, lx - 1 + o, 74, 5, 2, '#3c3630');
+    // knee pad
+    r(g, lx + o, 66, 9, 4, '#6a747c'); r(g, lx + 1 + o, 66, 7, 1, '#a5b2ba');
+  }
+  // torso
+  r(g, 17, 34, 30, 28, OUT);
+  r(g, 19, 35, 26, 25, '#3b462b');
+  r(g, 21, 36, 22, 22, '#4d5a35');
+  // chest plate
+  r(g, 22, 37, 20, 10, '#627243'); r(g, 23, 38, 18, 2, '#899b60'); r(g, 23, 45, 18, 1, '#3a4528');
+  // abs plates
+  r(g, 24, 49, 7, 5, '#3b462b'); r(g, 33, 49, 7, 5, '#3b462b');
+  r(g, 24, 49, 7, 1, '#5d6b46'); r(g, 33, 49, 7, 1, '#5d6b46');
+  // belt
+  r(g, 19, 56, 26, 5, OUT); r(g, 20, 57, 24, 3, '#1f1a14'); r(g, 29, 56, 6, 5, '#c29a32'); r(g, 31, 57, 2, 3, '#6b5218');
+  // shoulder pads
+  oell(g, 16, 42, 8, 7.5, '#55633c'); oell(g, 48, 42, 8, 7.5, '#55633c');
+  ell(g, 14, 39, 5, 3, '#73844e'); ell(g, 46, 39, 5, 3, '#73844e');
+  r(g, 9, 45, 14, 2, '#2c351f'); r(g, 41, 45, 14, 2, '#2c351f');
+  // arms
+  limb(g, 14, 48, 14, 52, 5, '#3f4a2c');
+  limb(g, 50, 48, 50, 52, 5, '#3f4a2c');
+  // head
+  r(g, 27, 30, 10, 6, OUT); r(g, 28, 30, 8, 5, '#2b2a24');
+  ell(g, 32, 23, 12.5, 11.5, OUT);
+  ell(g, 32, 23, 10.5, 9.8, '#57653f');
+  ell(g, 30, 19, 7, 4, '#6f8050');
+  // helmet ridge
+  r(g, 30, 13, 4, 6, '#73844e');
+  // visor
+  r(g, 21, 22, 22, 6, '#0a0c0a');
+  r(g, 31, 22, 2, 6, '#2a2d26');
+  const eye_col = mode === 'attack' ? '#ffd27a' : '#ff4a1e';
+  r(g, 23, 23, 6, 4, eye_col); r(g, 35, 23, 6, 4, eye_col);
+  r(g, 25, 23, 2, 2, '#fff1c8'); r(g, 37, 23, 2, 2, '#fff1c8');
+  // gas mask
+  r(g, 27, 28, 10, 7, '#2c2c28');
+  r(g, 29, 29, 6, 5, '#191916'); r(g, 30, 30, 2, 2, '#4b4b44');
+  r(g, 21, 28, 5, 4, '#3d3d36'); r(g, 38, 28, 5, 4, '#3d3d36');
+  r(g, 25, 33, 3, 5, '#22221e'); r(g, 36, 33, 3, 5, '#22221e');
+  r(g, 26, 37, 2, 2, '#0f0f0d'); r(g, 36, 37, 2, 2, '#0f0f0d');
+  // rifle across belly (pointing to viewer's right)
+  r(g, 6, 45, 52, 6, OUT);
+  r(g, 8, 47, 30, 3, '#23282d'); r(g, 8, 47, 26, 1, '#7b858e');
+  r(g, 38, 46, 14, 4, '#40474f'); r(g, 40, 46, 10, 1, '#95a1ab');
+  r(g, 52, 47, 10, 2, '#6a747d'); r(g, 61, 46, 2, 4, '#2b3036');
+  r(g, 34, 44, 3, 2, '#1a1e22'); r(g, 26, 51, 4, 7, '#252a2f'); r(g, 26, 51, 4, 1, '#4d565e');
+  r(g, 8, 48, 9, 4, '#5d4026'); r(g, 9, 49, 7, 1, '#86603c');
+  // hands (gloved)
+  oell(g, 12, 51, 4.5, 4, '#4a5732'); oell(g, 52, 51, 4.5, 4, '#4a5732');
+  r(g, 10, 51, 4, 1, '#6e7f4e'); r(g, 50, 51, 4, 1, '#6e7f4e');
+  // some blood / grime
+  r(g, 40, 52, 2, 4, 'rgba(120,20,16,0.7)'); r(g, 28, 43, 3, 1, 'rgba(120,20,16,0.6)');
+  // attack muzzle flash
+  if (mode === 'attack') {
+    star_flash(g, 62, 47, 11, 7);
+  }
+  return c;
+}
+
+function grunt_corpse() {
+  const c = make_canvas(80, 40), g = c.getContext('2d');
+  ell(g, 40, 32, 34, 7, 'rgba(70,8,8,0.85)');
+  ell(g, 30, 31, 20, 5, 'rgba(110,14,12,0.9)');
+  // helmet on its side
+  oell(g, 56, 28, 10, 8, '#4c5938'); r(g, 52, 26, 11, 4, '#0a0c0a'); r(g, 53, 26, 4, 2, '#5a1a10');
+  // torso wreck
+  poly(g, [[8, 32], [16, 18], [38, 20], [44, 32]], OUT);
+  poly(g, [[10, 31], [17, 20], [36, 22], [41, 31]], '#44512f');
+  r(g, 18, 23, 12, 2, '#657547'); r(g, 24, 26, 8, 3, 'rgba(110,16,12,0.9)');
+  // arm and rifle
+  limb(g, 14, 30, 28, 36, 4, '#3f4a2c');
+  r(g, 30, 34, 34, 3, '#1c2126'); r(g, 32, 34, 22, 1, '#6c7680'); r(g, 36, 37, 4, 3, '#23282d');
+  // leg
+  limb(g, 40, 31, 52, 36, 6, '#36412a');
+  // blood splats
+  for (const [x, y, w] of [[20, 36, 5], [46, 35, 4], [64, 33, 5], [10, 35, 3]]) r(g, x, y, w, 2, '#7d0f0f');
+  return c;
+}
+
+// ============================================================ IMP (horned fire-throwing demon)
+function imp_frame(mode) {
+  const c = make_canvas(64, 80), g = c.getContext('2d');
+  const sw = mode === 'walkB' ? 1 : -1;
+  const attack = mode === 'attack';
+  // legs (digitigrade)
+  const hipL = [26, 57], hipR = [38, 57];
+  const kneeL = [18 - sw * 2, 66], footL = [17 - sw * 3, 76];
+  const kneeR = [46 + sw * 2, 66], footR = [47 + sw * 3, 76];
+  limb(g, hipL[0], hipL[1], kneeL[0], kneeL[1], 6, '#6a2f1c');
+  limb(g, kneeL[0], kneeL[1], footL[0], footL[1], 4.5, '#7d3a22');
+  limb(g, hipR[0], hipR[1], kneeR[0], kneeR[1], 6, '#6a2f1c');
+  limb(g, kneeR[0], kneeR[1], footR[0], footR[1], 4.5, '#7d3a22');
+  // clawed feet
+  for (const [fx, fy] of [footL, footR]) {
+    oell(g, fx, fy + 1, 6.5, 3, '#8a4226');
+    poly(g, [[fx - 5, fy + 2], [fx - 9, fy + 4], [fx - 4, fy + 4]], '#e0cfa8');
+    poly(g, [[fx - 1, fy + 3], [fx - 3, fy + 6], [fx + 2, fy + 4]], '#e0cfa8');
+  }
+  // tail
+  curve(g, [[38, 58], [50, 62], [56, 54 + sw * 3], [60, 58 - sw * 2]], 3.5, '#6a2f1c', OUT);
+  poly(g, [[59, 52 - sw * 2], [64, 56 - sw * 2], [58, 58 - sw * 2]], '#e0cfa8');
+  // back spikes behind torso
+  poly(g, [[17, 38], [8, 31], [21, 34]], '#d8c7a3');
+  poly(g, [[48, 38], [57, 31], [44, 34]], '#d8c7a3');
+  // torso
+  ell(g, 32, 47, 14.5, 14, OUT);
+  ell(g, 32, 47, 12.5, 12.4, '#7d3a22');
+  ell(g, 30, 43, 8, 8.5, '#96482a');
+  ell(g, 34, 52, 8, 6, '#632a19');
+  // ribs / muscle lines
+  curve(g, [[25, 44], [31, 46], [38, 44]], 1.4, '#4f1f12');
+  curve(g, [[26, 49], [32, 51], [38, 49]], 1.4, '#4f1f12');
+  // shoulder spikes
+  poly(g, [[15, 40], [11, 31], [22, 36]], '#e0cfa8');
+  poly(g, [[49, 40], [53, 31], [42, 36]], '#e0cfa8');
+  // arms
+  if (attack) {
+    // left arm forward-low
+    limb(g, 19, 43, 10, 52, 5.5, '#7d3a22'); limb(g, 10, 52, 13, 60, 5, '#8a4226');
+    oell(g, 14, 61, 4.5, 4, '#8a4226');
+    for (let i = 0; i < 3; i++) poly(g, [[11 + i * 3, 62], [9 + i * 3, 68], [14 + i * 3, 64]], '#e0cfa8');
+    // right arm raised with fireball
+    limb(g, 45, 43, 53, 48, 5.5, '#7d3a22'); limb(g, 53, 48, 52, 34, 5.5, '#8a4226');
+    glow_ball(g, 52, 26, 15, ['rgba(255,90,10,0.25)', 'rgba(255,120,20,0.55)', '#ff9a22', '#ffc93e', '#ffe9a0']);
+    oell(g, 52, 33, 5.5, 4.5, '#96482a');
+    for (const dx of [-4, 0, 4]) poly(g, [[52 + dx - 2, 31], [52 + dx, 25], [52 + dx + 2, 31]], '#e0cfa8');
+  } else {
+    const a = sw * 3;
+    limb(g, 19, 43, 11, 51 + a, 5.5, '#7d3a22'); limb(g, 11, 51 + a, 13, 59 + a, 5, '#8a4226');
+    oell(g, 14, 61 + a, 4.5, 4, '#8a4226');
+    for (let i = 0; i < 3; i++) poly(g, [[11 + i * 3, 62 + a], [9 + i * 3, 68 + a], [14 + i * 3, 64 + a]], '#e0cfa8');
+    limb(g, 45, 43, 53, 51 - a, 5.5, '#7d3a22'); limb(g, 53, 51 - a, 51, 59 - a, 5, '#8a4226');
+    oell(g, 50, 61 - a, 4.5, 4, '#8a4226');
+    for (let i = 0; i < 3; i++) poly(g, [[47 + i * 3, 62 - a], [45 + i * 3, 68 - a], [50 + i * 3, 64 - a]], '#e0cfa8');
+  }
+  // neck
+  r(g, 28, 32, 8, 7, OUT); r(g, 29, 32, 6, 6, '#6a2f1c');
+  // head
+  oell(g, 32, 26, 10.5, 9.5, '#8a4226');
+  ell(g, 30, 22, 6, 4, '#a55731');
+  // horns
+  curve(g, [[24, 21], [18, 16], [15, 8]], 3.5, '#e0cfa8', OUT);
+  curve(g, [[40, 21], [46, 16], [49, 8]], 3.5, '#e0cfa8', OUT);
+  // brow ridge
+  poly(g, [[22, 23], [32, 26], [42, 23], [42, 25], [32, 28], [22, 25]], '#4f1f12');
+  // eyes
+  const eye = attack ? '#fff4b0' : '#ffe34a';
+  r(g, 23, 25, 5, 3, '#2a0c08'); r(g, 36, 25, 5, 3, '#2a0c08');
+  r(g, 24, 25, 3, 2, eye); r(g, 37, 25, 3, 2, eye);
+  r(g, 25, 25, 1, 1, '#fffbe0'); r(g, 38, 25, 1, 1, '#fffbe0');
+  // mouth
+  if (attack) {
+    ell(g, 32, 33, 6.5, 4.5, '#1c0707');
+    ell(g, 32, 33, 4, 2.5, '#ff8a1e');
+    for (const dx of [-4, 0, 4]) {
+      poly(g, [[31 + dx, 28.5], [33 + dx, 31], [35 + dx, 28.5]].map(([x, y]) => [x - 1, y]), '#f3e6c4');
+      poly(g, [[30 + dx, 36.5], [32 + dx, 34], [34 + dx, 36.5]].map(([x, y]) => [x - 1, y]), '#f3e6c4');
+    }
+  } else {
+    r(g, 25, 31, 14, 3, '#1c0707');
+    poly(g, [[27, 31], [29, 34], [31, 31]], '#f3e6c4');
+    poly(g, [[33, 31], [35, 34], [37, 31]], '#f3e6c4');
+    r(g, 29, 29, 1, 2, '#2a0c08'); r(g, 35, 29, 1, 2, '#2a0c08');
+  }
+  return c;
+}
+
+function imp_corpse() {
+  const c = make_canvas(80, 40), g = c.getContext('2d');
+  ell(g, 40, 32, 35, 7, 'rgba(80,16,8,0.85)');
+  ell(g, 32, 31, 22, 5, 'rgba(150,50,20,0.9)');
+  oell(g, 22, 26, 11, 8, '#7d3a22'); r(g, 16, 27, 12, 2, '#3a1208');
+  // horn
+  curve(g, [[14, 22], [8, 17], [5, 10]], 3.5, '#e0cfa8', OUT);
+  // limbs
+  limb(g, 34, 28, 50, 34, 5, '#6a2f1c'); limb(g, 50, 34, 60, 31, 4, '#7d3a22');
+  limb(g, 30, 32, 22, 37, 5, '#6a2f1c');
+  // gore
+  ell(g, 42, 30, 8, 4, '#8a1010'); ell(g, 64, 34, 7, 3, '#5e0c0c');
+  r(g, 36, 26, 3, 6, '#e0cfa8'); r(g, 48, 28, 2, 5, '#e0cfa8');
+  return c;
+}
+
+// ============================================================ BRUTE (fast melee berserker)
+function brute_frame(mode) {
+  const c = make_canvas(72, 72), g = c.getContext('2d');
+  const attack = mode === 'attack';
+  const sw = mode === 'walkB' ? 3 : -3;
+  const B = '#a83a3e', L = '#cf5f57', D = '#7a262e', DD = '#4c1219', BONE = '#eadcbc';
+  // legs
+  for (const side of [-1, 1]) {
+    const o = side < 0 ? sw : -sw;
+    const lx = side < 0 ? 21 : 39;
+    r(g, lx + o - 1, 55, 14, 14, OUT);
+    r(g, lx + o, 55, 12, 12, D);
+    r(g, lx + o + 1, 56, 4, 10, B);
+    // hoof
+    r(g, lx - 2 + o, 65, 18, 7, OUT);
+    r(g, lx - 1 + o, 66, 16, 5, '#1f1513');
+    r(g, lx + 6 + o, 66, 2, 5, '#3c2a24');
+  }
+  // body
+  oell(g, 36, 42, 25, 20, B, OUT, 2);
+  ell(g, 32, 34, 17, 10, L);
+  ell(g, 36, 53, 17, 8, D);
+  // pecs / abs
+  curve(g, [[20, 40], [30, 45], [35, 42]], 1.6, DD);
+  curve(g, [[52, 40], [42, 45], [37, 42]], 1.6, DD);
+  curve(g, [[28, 50], [36, 53], [44, 50]], 1.6, DD);
+  curve(g, [[31, 56], [36, 58], [41, 56]], 1.4, DD);
+  // scars
+  curve(g, [[46, 30], [52, 36]], 1.3, '#f0c9b8');
+  curve(g, [[24, 32], [21, 38]], 1.3, '#f0c9b8');
+  // shoulders
+  oell(g, 14, 35, 10, 9, B);
+  oell(g, 58, 35, 10, 9, B);
+  ell(g, 12, 31, 6, 4, L); ell(g, 56, 31, 6, 4, L);
+  // arms
+  if (attack) {
+    // arms raised, claws spread
+    limb(g, 12, 36, 6, 26, 8, B); limb(g, 6, 26, 8, 17, 7, L);
+    limb(g, 60, 36, 66, 26, 8, B); limb(g, 66, 26, 64, 17, 7, L);
+    for (const [hx, hy, dir] of [[8, 15, -1], [64, 15, 1]]) {
+      oell(g, hx, hy, 6.5, 5.5, L);
+      for (let i = 0; i < 3; i++) {
+        const a = (i - 1) * 0.5;
+        const len = 11;
+        poly(g, [[hx - 3 + i * 3, hy], [hx - 3 + i * 3 + Math.sin(a) * len + dir * 1.5, hy - Math.cos(a) * len - 2], [hx + 1 + i * 3, hy]], BONE);
+      }
+    }
+  } else {
+    const a = sw;
+    limb(g, 12, 36, 7, 49 + a, 8, B); limb(g, 7, 49 + a, 10, 61 + a, 7, L);
+    limb(g, 60, 36, 65, 49 - a, 8, B); limb(g, 65, 49 - a, 62, 61 - a, 7, L);
+    for (const [hx, hy] of [[10, 63 + a], [62, 63 - a]]) {
+      oell(g, hx, hy, 6.5, 5.5, L);
+      for (let i = 0; i < 3; i++) poly(g, [[hx - 5 + i * 4, hy + 2], [hx - 6 + i * 4, hy + 11], [hx - 1 + i * 4, hy + 5]], BONE);
+    }
+  }
+  // head
+  curve(g, [[27, 17], [17, 11], [11, 3]], 4.5, BONE, OUT);
+  curve(g, [[45, 17], [55, 11], [61, 3]], 4.5, BONE, OUT);
+  oell(g, 36, 23, 12.5, 11.5, B);
+  ell(g, 34, 18, 7, 4, L);
+  // brow
+  poly(g, [[24, 21], [36, 25], [48, 21], [48, 24], [36, 28], [24, 24]], DD);
+  // eyes
+  r(g, 28, 23, 6, 3, '#2a0a0a'); r(g, 38, 23, 6, 3, '#2a0a0a');
+  r(g, 29, 23, 4, 2, attack ? '#fff6c0' : '#ffe45c'); r(g, 39, 23, 4, 2, attack ? '#fff6c0' : '#ffe45c');
+  // snout
+  ell(g, 36, 29, 7, 4.5, D);
+  r(g, 33, 29, 2, 2, '#2a0808'); r(g, 38, 29, 2, 2, '#2a0808');
+  if (attack) {
+    ell(g, 36, 34, 9, 5, '#260707');
+    ell(g, 36, 35, 5, 2.5, '#7d1b1b');
+    for (let i = 0; i < 5; i++) {
+      poly(g, [[28 + i * 3.4, 30], [30 + i * 3.4, 35], [32 + i * 3.4, 30]], '#fff1d0');
+      poly(g, [[28 + i * 3.4, 39], [30 + i * 3.4, 34.5], [32 + i * 3.4, 39]], '#fff1d0');
+    }
+  } else {
+    r(g, 27, 32, 18, 3, '#260707');
+    for (const tx of [29, 39]) poly(g, [[tx, 33], [tx + 2, 29], [tx + 4, 33]], '#fff1d0');
+    for (const tx of [32, 37]) poly(g, [[tx, 34], [tx + 1.5, 37], [tx + 3, 34]], '#fff1d0');
+  }
+  return c;
+}
+
+function brute_corpse() {
+  const c = make_canvas(84, 44), g = c.getContext('2d');
+  ell(g, 42, 36, 39, 8, 'rgba(78,10,12,0.88)');
+  ell(g, 36, 34, 24, 6, 'rgba(140,20,22,0.9)');
+  oell(g, 36, 28, 24, 12, '#982f34');
+  ell(g, 32, 24, 14, 6, '#bf4e4c');
+  curve(g, [[18, 28], [12, 24], [6, 12]], 4.5, '#eadcbc', OUT);
+  limb(g, 14, 30, 6, 38, 6, '#8e2a31'); limb(g, 58, 30, 70, 36, 6, '#8e2a31');
+  for (const x of [66, 71, 76]) poly(g, [[x, 36], [x + 2, 42], [x + 4, 35]], '#eadcbc');
+  ell(g, 48, 28, 7, 4, '#4c1219');
+  r(g, 40, 34, 5, 2, '#c93a3a'); r(g, 24, 37, 6, 2, '#c93a3a');
+  return c;
+}
+
+// ============================================================ TYRANT (boss demon)
+function tyrant_frame(mode) {
+  const c = make_canvas(96, 120), g = c.getContext('2d');
+  const attack = mode === 'attack';
+  const sw = mode === 'walkB' ? 4 : -4;
+  const B = '#8c2226', L = '#b23a34', D = '#5c1519', DD = '#381014', BONE = '#e6d6b0', IRON = '#3c414a', IRON_L = '#6b737f';
+  // legs (hooved, backward knee)
+  for (const side of [-1, 1]) {
+    const o = side < 0 ? sw : -sw;
+    const hx = side < 0 ? 36 : 60;
+    const kx = side < 0 ? 25 : 71;
+    const fx = side < 0 ? 24 : 72;
+    limb(g, hx + o * 0.5, 78, kx + o * 0.3, 97, 13, D, OUT, 2.5);
+    limb(g, kx + o * 0.3, 97, fx + o, 111, 10, B, OUT, 2.5);
+    ell(g, kx + o * 0.3, 97, 7, 6, L);
+    // hoof
+    r(g, fx - 10 + o, 110, 22, 10, OUT);
+    r(g, fx - 9 + o, 111, 20, 8, '#201614');
+    r(g, fx - 9 + o, 111, 20, 2, '#3f2f28');
+    r(g, fx - 1 + o, 111, 3, 8, '#0d0808');
+    // ankle bone spike
+    poly(g, [[kx + o, 100], [kx + 9 + o, 104], [kx + 1 + o, 107]], BONE);
+  }
+  // tassets / war skirt
+  r(g, 28, 77, 40, 14, OUT);
+  r(g, 30, 78, 36, 11, '#2b2f36');
+  for (let i = 0; i < 4; i++) { r(g, 32 + i * 9, 79, 6, 9, '#3e444e'); r(g, 32 + i * 9, 79, 6, 1, '#77808d'); r(g, 36 + i * 9, 83, 2, 2, '#c79a2e'); }
+  // tail
+  curve(g, [[60, 74], [76, 82], [86, 74], [92, 62]], 6, D, OUT);
+  poly(g, [[86, 66], [95, 52], [92, 68]], BONE);
+  // torso
+  oell(g, 48, 60, 27, 26, B, OUT, 2.4);
+  ell(g, 44, 51, 18, 13, L);
+  ell(g, 48, 72, 18, 10, D);
+  // abs shading
+  for (const y of [64, 70, 76]) curve(g, [[38, y], [48, y + 2.5], [58, y]], 1.8, DD);
+  curve(g, [[48, 62], [48, 78]], 1.8, DD);
+  // glowing core
+  ell(g, 48, 57, 10, 10, '#14300c');
+  ell(g, 48, 57, 8, 8, '#5fcf2e');
+  ell(g, 48, 57, 5, 5, '#b9ff7a');
+  ell(g, 47, 56, 2, 2, '#f4ffe0');
+  // rune marks across chest
+  for (const [x, y] of [[34, 52], [62, 52], [36, 64], [60, 64], [48, 46]]) r(g, x, y, 3, 2, '#9dff55');
+  // pauldrons (iron + spikes)
+  oell(g, 21, 42, 14, 11, IRON, OUT, 2.2);
+  oell(g, 75, 42, 14, 11, IRON, OUT, 2.2);
+  ell(g, 19, 38, 9, 5, IRON_L); ell(g, 73, 38, 9, 5, IRON_L);
+  r(g, 12, 47, 18, 2, '#22262c'); r(g, 66, 47, 18, 2, '#22262c');
+  for (const [rx, ry] of [[12, 42], [26, 42], [70, 42], [84, 42]]) r(g, rx, ry, 3, 3, '#9aa5b3');
+  // spikes on pauldrons
+  poly(g, [[12, 35], [2, 20], [21, 32]], BONE);
+  poly(g, [[84, 35], [94, 20], [75, 32]], BONE);
+  // arms
+  if (attack) {
+    // left arm thrust forward
+    limb(g, 20, 46, 10, 60, 10, D, OUT, 2.4); limb(g, 10, 60, 16, 72, 9, B, OUT, 2.4);
+    oell(g, 17, 74, 7.5, 6.5, L);
+    for (const dx of [-5, 0, 5]) poly(g, [[17 + dx - 2, 76], [17 + dx, 84], [17 + dx + 2, 76]], BONE);
+    // right arm raised wreathed in hellfire
+    limb(g, 76, 46, 86, 55, 10, D, OUT, 2.4); limb(g, 86, 55, 82, 36, 9, B, OUT, 2.4);
+    const gr = g.createRadialGradient(82, 25, 0, 82, 25, 26);
+    gr.addColorStop(0, 'rgba(200,255,150,0.75)'); gr.addColorStop(0.4, 'rgba(110,255,60,0.55)'); gr.addColorStop(1, 'rgba(50,160,20,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(82, 25, 26, 0, Math.PI * 2); g.fill();
+    glow_ball(g, 82, 25, 14, ['#2f7a14', '#6ee83a', '#b6ff7c', '#f2ffe0']);
+    oell(g, 82, 35, 7, 6, L);
+    for (const dx of [-5, 0, 5]) poly(g, [[82 + dx - 2, 34], [82 + dx - 1, 27], [82 + dx + 2, 34]], BONE);
+  } else {
+    const a = sw * 0.6;
+    limb(g, 20, 46, 12, 62 + a, 10, D, OUT, 2.4); limb(g, 12, 62 + a, 16, 78 + a, 9, B, OUT, 2.4);
+    oell(g, 17, 80 + a, 7.5, 6.5, L);
+    for (const dx of [-5, 0, 5]) poly(g, [[17 + dx - 2, 82 + a], [17 + dx, 90 + a], [17 + dx + 2, 82 + a]], BONE);
+    limb(g, 76, 46, 84, 62 - a, 10, D, OUT, 2.4); limb(g, 84, 62 - a, 80, 78 - a, 9, B, OUT, 2.4);
+    oell(g, 79, 80 - a, 7.5, 6.5, L);
+    for (const dx of [-5, 0, 5]) poly(g, [[79 + dx - 2, 82 - a], [79 + dx, 90 - a], [79 + dx + 2, 82 - a]], BONE);
+  }
+  // neck + head
+  r(g, 41, 34, 14, 9, OUT); r(g, 43, 34, 10, 8, D);
+  // great horns
+  curve(g, [[38, 24], [26, 16], [14, 18], [7, 7]], 5.5, BONE, OUT);
+  curve(g, [[58, 24], [70, 16], [82, 18], [89, 7]], 5.5, BONE, OUT);
+  // horn ridges
+  for (const [x, y] of [[30, 19], [20, 17], [12, 13], [66, 19], [76, 17], [84, 13]]) r(g, x - 1, y - 3, 2, 4, '#a89372');
+  // crown spikes
+  for (const [x, h] of [[40, 8], [48, 11], [56, 8]]) poly(g, [[x - 3, 18], [x, 18 - h], [x + 3, 18]], BONE);
+  // skull
+  oell(g, 48, 28, 13.5, 13.5, '#9a2c2a', OUT, 2.2);
+  ell(g, 46, 22, 9, 5, '#bc4a3c');
+  // brow
+  poly(g, [[35, 26], [48, 30], [61, 26], [61, 30], [48, 34], [35, 30]], '#3c0f12');
+  // eyes — burning green
+  r(g, 39, 28, 7, 4, '#10260a'); r(g, 50, 28, 7, 4, '#10260a');
+  r(g, 40, 28, 5, 3, attack ? '#eaffc8' : '#7dff3e'); r(g, 51, 28, 5, 3, attack ? '#eaffc8' : '#7dff3e');
+  r(g, 42, 29, 1, 1, '#ffffff'); r(g, 53, 29, 1, 1, '#ffffff');
+  // snout / jaw
+  ell(g, 48, 37, 9, 6, '#7c1e24');
+  r(g, 44, 36, 2, 2, '#2a0808'); r(g, 50, 36, 2, 2, '#2a0808');
+  if (attack) {
+    ell(g, 48, 42, 9, 6, '#220808');
+    ell(g, 48, 43, 6, 3.5, '#7dff3e');
+    ell(g, 48, 43, 3, 1.8, '#f2ffe0');
+    for (let i = 0; i < 5; i++) {
+      poly(g, [[41 + i * 3.4, 38], [43 + i * 3.4, 43], [45 + i * 3.4, 38]], '#fff3d4');
+      poly(g, [[41 + i * 3.4, 47.5], [43 + i * 3.4, 43.5], [45 + i * 3.4, 47.5]], '#fff3d4');
+    }
+  } else {
+    r(g, 41, 41, 14, 3, '#220808');
+    for (const tx of [42, 53]) poly(g, [[tx, 42], [tx + 2, 46], [tx + 4, 42]], '#fff3d4');
+    for (const tx of [46, 49]) poly(g, [[tx, 42], [tx + 1.5, 39], [tx + 3, 42]], '#fff3d4');
+  }
+  return c;
+}
+
+function tyrant_corpse() {
+  const c = make_canvas(110, 56), g = c.getContext('2d');
+  ell(g, 55, 46, 52, 9, 'rgba(30,60,14,0.85)');
+  ell(g, 50, 44, 34, 7, 'rgba(80,150,40,0.75)');
+  oell(g, 48, 34, 30, 15, '#7c1e23');
+  ell(g, 44, 28, 18, 7, '#9e332f');
+  // broken horns
+  curve(g, [[28, 24], [16, 16], [6, 20]], 6, '#e6d6b0', OUT);
+  curve(g, [[68, 24], [80, 14], [92, 8]], 6, '#e6d6b0', OUT);
+  // iron plate + core
+  oell(g, 20, 34, 11, 8, '#3c414a'); ell(g, 56, 40, 7, 6, '#3a5c22'); ell(g, 56, 40, 3, 3, '#9dff55');
+  limb(g, 72, 34, 88, 44, 9, '#6e1c21'); limb(g, 70, 38, 62, 50, 8, '#851f26');
+  for (const x of [88, 94, 100]) poly(g, [[x, 42], [x + 2, 52], [x + 5, 42]], '#e6d6b0');
+  ell(g, 34, 46, 10, 4, '#2f7a14');
+  return c;
+}
+
+// ============================================================ pickup icons
+function icon_medkit(big) {
+  const c = make_canvas(32, 32), g = c.getContext('2d');
+  // glow halo
+  const gr = g.createRadialGradient(16, 17, 2, 16, 17, 16);
+  gr.addColorStop(0, 'rgba(255,240,220,0.35)'); gr.addColorStop(1, 'rgba(255,200,160,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  const x0 = big ? 4 : 6, y0 = big ? 9 : 11, w = big ? 24 : 20, h = big ? 20 : 17;
+  r(g, x0 - 1, y0 - 1, w + 2, h + 2, '#1a1614');
+  r(g, x0, y0, w, h, '#d9d5c8');
+  r(g, x0, y0, w, 3, '#f6f3e8'); r(g, x0, y0 + h - 3, w, 3, '#9e9a8d');
+  // latch / handle
+  r(g, 12, y0 - 5, 8, 5, '#1a1614'); r(g, 13, y0 - 4, 6, 4, '#565049');
+  // red cross
+  const cx = x0 + w / 2, cy = y0 + h / 2 + 1;
+  r(g, cx - 2, cy - 7, 4, 14, '#b3141a'); r(g, cx - 7, cy - 2, 14, 4, '#b3141a');
+  r(g, cx - 2, cy - 7, 2, 14, '#e02a2a'); r(g, cx - 7, cy - 2, 14, 2, '#e02a2a');
+  if (big) { r(g, x0 + 2, y0 + 2, 3, 2, '#fff'); r(g, x0 + w - 5, y0 + h - 5, 3, 2, '#7d7a70'); }
+  return c;
+}
+
+function icon_armor() {
+  const c = make_canvas(32, 32), g = c.getContext('2d');
+  const gr = g.createRadialGradient(16, 16, 2, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(140,255,170,0.35)'); gr.addColorStop(1, 'rgba(80,255,120,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  // vest silhouette
+  poly(g, [[9, 7], [14, 5], [16, 9], [18, 5], [23, 7], [26, 11], [24, 16], [22, 15], [23, 27], [9, 27], [10, 15], [8, 16], [6, 11]], OUT);
+  poly(g, [[10, 8], [14, 7], [16, 10], [18, 7], [22, 8], [24, 11], [23, 14], [21, 14], [22, 26], [10, 26], [11, 14], [9, 14], [8, 11]], '#2f9a45');
+  // shoulder highlights
+  poly(g, [[11, 9], [14, 8], [13, 14], [10, 14]], '#58c66a');
+  poly(g, [[21, 9], [18, 8], [19, 14], [22, 14]], '#3cb454');
+  // chest plate
+  poly(g, [[12, 14], [20, 14], [21, 23], [11, 23]], '#1d7434');
+  r(g, 15, 16, 2, 5, '#8effa6'); r(g, 13, 18, 6, 2, '#8effa6');
+  r(g, 11, 24, 10, 2, '#124d23');
+  return c;
+}
+
+function icon_ammo() {
+  const c = make_canvas(32, 32), g = c.getContext('2d');
+  const gr = g.createRadialGradient(16, 16, 2, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,220,120,0.3)'); gr.addColorStop(1, 'rgba(255,180,60,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  r(g, 5, 11, 22, 17, OUT); r(g, 6, 12, 20, 15, '#4b5230');
+  r(g, 6, 12, 20, 3, '#6f7a47'); r(g, 6, 24, 20, 3, '#2f3520');
+  r(g, 8, 16, 16, 6, '#1a1c12');
+  // bullets
+  for (let i = 0; i < 4; i++) {
+    r(g, 9 + i * 4, 17, 3, 4, '#d6a637'); r(g, 9 + i * 4, 16, 3, 2, '#f0c24a'); r(g, 10 + i * 4, 15, 1, 1, '#fff0b0');
+  }
+  r(g, 14, 8, 4, 4, '#3a3f28'); r(g, 15, 7, 2, 1, '#6f7a47');
+  return c;
+}
+
+function icon_shells() {
+  const c = make_canvas(32, 32), g = c.getContext('2d');
+  const gr = g.createRadialGradient(16, 16, 2, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,120,90,0.3)'); gr.addColorStop(1, 'rgba(255,80,60,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  for (let i = 0; i < 4; i++) {
+    const x = 6 + i * 5;
+    r(g, x, 7, 4, 12, OUT); r(g, x + 1, 8, 2, 10, '#c2201f'); r(g, x + 1, 8, 1, 8, '#f04a3a');
+    r(g, x, 17, 4, 4, '#c99a2e'); r(g, x + 1, 17, 2, 1, '#ffe48a');
+  }
+  r(g, 4, 20, 24, 8, OUT); r(g, 5, 21, 22, 6, '#7d1d1b'); r(g, 5, 21, 22, 2, '#b3322c'); r(g, 9, 24, 14, 2, '#f0d090');
+  return c;
+}
+
+function icon_rockets() {
+  const c = make_canvas(32, 32), g = c.getContext('2d');
+  const gr = g.createRadialGradient(16, 16, 2, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,180,90,0.3)'); gr.addColorStop(1, 'rgba(255,140,50,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  // rocket diagonal
+  g.save(); g.translate(16, 16); g.rotate(-0.5);
+  r(g, -5, -12, 10, 24, OUT);
+  r(g, -4, -9, 8, 18, '#65705a'); r(g, -4, -9, 3, 18, '#8b987d');
+  // warhead
+  poly(g, [[-5, -9], [0, -15], [5, -9]], '#c8301e'); poly(g, [[-5, -9], [0, -15], [0, -9]], '#f04a32');
+  // fins
+  poly(g, [[-4, 7], [-9, 13], [-4, 11]], '#3a4134'); poly(g, [[4, 7], [9, 13], [4, 11]], '#3a4134');
+  r(g, -2, 9, 4, 3, '#1a1c16');
+  // band
+  r(g, -4, -1, 8, 2, '#d6a22c');
+  g.restore();
+  // second rocket behind
+  g.save(); g.translate(10, 20); g.rotate(-0.5); g.globalAlpha = 0.85;
+  r(g, -3, -6, 6, 14, OUT); r(g, -2, -5, 4, 11, '#4f5947'); poly(g, [[-3, -5], [0, -9], [3, -5]], '#a82618');
+  g.restore();
+  return c;
+}
+
+function icon_cells() {
+  const c = make_canvas(32, 32), g = c.getContext('2d');
+  const gr = g.createRadialGradient(16, 16, 2, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(90,220,255,0.45)'); gr.addColorStop(1, 'rgba(40,160,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  r(g, 9, 4, 14, 25, OUT); r(g, 10, 5, 12, 23, '#1d3d5c');
+  r(g, 12, 3, 8, 3, '#677486'); r(g, 12, 3, 8, 1, '#a9b7c6');
+  r(g, 12, 8, 8, 17, '#0d2036');
+  r(g, 13, 9, 6, 15, '#2f9fe0'); r(g, 14, 10, 3, 13, '#9be9ff'); r(g, 15, 11, 1, 9, '#eefcff');
+  // lightning bolt
+  g.fillStyle = '#fff6a8';
+  poly(g, [[17, 11], [13, 18], [16, 18], [14, 24], [20, 16], [17, 16]], '#fff38c');
+  // brackets
+  r(g, 10, 10, 2, 3, '#7f8fa3'); r(g, 20, 10, 2, 3, '#7f8fa3'); r(g, 10, 21, 2, 3, '#7f8fa3'); r(g, 20, 21, 2, 3, '#7f8fa3');
+  r(g, 10, 26, 12, 2, '#0d1a26');
+  return c;
+}
+
+function weapon_icon(kind) {
+  const c = make_canvas(40, 32), g = c.getContext('2d');
+  const gr = g.createRadialGradient(20, 16, 2, 20, 16, 20);
+  gr.addColorStop(0, 'rgba(255,230,160,0.32)'); gr.addColorStop(1, 'rgba(255,180,80,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 40, 32);
+  if (kind === 'S') {
+    // scattergun
+    g.save(); g.translate(20, 17); g.rotate(-0.25);
+    r(g, -18, -4, 16, 7, '#2a1a10'); r(g, -17, -3, 15, 4, '#7a4e2a'); r(g, -15, -3, 10, 1, '#a87040');
+    r(g, -4, -6, 24, 9, OUT); r(g, -3, -5, 22, 3, '#59636d'); r(g, -3, -1, 22, 3, '#39414a');
+    r(g, -3, -5, 22, 1, '#a5b3bf'); r(g, 15, -6, 5, 9, '#2e353d');
+    r(g, 19, -5, 2, 3, '#0b0e11'); r(g, 19, -1, 2, 3, '#0b0e11');
+    g.restore();
+  } else if (kind === 'V') {
+    // vulcan
+    g.save(); g.translate(20, 17); g.rotate(-0.12);
+    r(g, -19, -7, 14, 14, '#2b323a'); r(g, -17, -5, 10, 10, '#4c5762'); r(g, -14, -2, 6, 4, '#1b2025');
+    for (let i = 0; i < 3; i++) { r(g, -6, -7 + i * 4.5, 26, 4, OUT); r(g, -5, -6 + i * 4.5, 24, 2, '#77838f'); r(g, -5, -6 + i * 4.5, 20, 1, '#c2ced8'); }
+    r(g, 14, -7, 4, 13, '#333b44'); r(g, 17, -7, 2, 13, '#1a1f24');
+    r(g, -2, 6, 8, 6, '#3a2a1a');
+    g.restore();
+  } else {
+    // nova lance
+    g.save(); g.translate(20, 17); g.rotate(-0.15);
+    r(g, -19, -5, 22, 10, OUT); r(g, -18, -4, 20, 8, '#3d2a63'); r(g, -18, -4, 20, 2, '#7a5fc0');
+    r(g, -6, -7, 14, 14, '#232838'); r(g, 8, -7, 12, 4, OUT); r(g, 8, 3, 12, 4, OUT);
+    r(g, 9, -6, 10, 2, '#8091ad'); r(g, 9, 4, 10, 2, '#8091ad');
+    r(g, 2, -2, 18, 4, '#5ee6ff'); r(g, 4, -1, 14, 2, '#d5fbff');
+    r(g, -13, -2, 6, 4, '#5ee6ff'); r(g, -14, -1, 3, 2, '#e6ffff');
+    g.restore();
+  }
+  return c;
+}
+
+// ============================================================ export
+function frame_set(fn, name) {
+  return {
+    walkA: sprite_tex(fn('walkA')),
+    walkB: sprite_tex(fn('walkB')),
+    attack: sprite_tex(fn('attack')),
+  };
+}
+
+export function build_enemy_art() {
+  return {
+    grunt: { frames: frame_set(grunt_frame), corpse: sprite_tex(grunt_corpse()) },
+    imp: { frames: frame_set(imp_frame), corpse: sprite_tex(imp_corpse()) },
+    brute: { frames: frame_set(brute_frame), corpse: sprite_tex(brute_corpse()) },
+    tyrant: { frames: frame_set(tyrant_frame), corpse: sprite_tex(tyrant_corpse()) },
+  };
+}
+
+export function build_pickup_art() {
+  const mk = (canvas) => sprite_tex(canvas);
+  return {
+    medkit: { tex: mk(icon_medkit(false)), w: 1.35 },
+    medkit_big: { tex: mk(icon_medkit(true)), w: 1.65 },
+    armor: { tex: mk(icon_armor()), w: 1.55 },
+    ammo: { tex: mk(icon_ammo()), w: 1.55 },
+    shells: { tex: mk(icon_shells()), w: 1.45 },
+    rockets: { tex: mk(icon_rockets()), w: 1.7 },
+    cells: { tex: mk(icon_cells()), w: 1.6 },
+    scattergun: { tex: mk(weapon_icon('S')), w: 2.2 },
+    vulcan: { tex: mk(weapon_icon('V')), w: 2.3 },
+    nova: { tex: mk(weapon_icon('N')), w: 2.4 },
+  };
+}
