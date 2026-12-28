@@ -39,6 +39,7 @@ export class AudioEngine {
     this.sfxVolume = 0.9;
     this.track = 0;
     this.intensity = 1; // 0 = menu/idle, 1 = combat
+    this.heat = 0; // 0..1, drives music filter and gain with chain + pressure
     this._timer = null;
     this._step = 0;
     this._next = 0;
@@ -82,10 +83,17 @@ export class AudioEngine {
 
   _apply_music_gain() {
     if (!this.ctx) return;
-    const target = (this.muted ? 0 : 1) * this.musicVolume * (this.intensity > 0 ? 0.42 : 0.22);
+    const heat = this.heat || 0;
+    const target = (this.muted ? 0 : 1) * this.musicVolume * (this.intensity > 0 ? 0.42 + 0.12 * heat : 0.22);
     this.musicBus.gain.setTargetAtTime(target, this.ctx.currentTime, 0.08);
   }
-  set_intensity(v) { this.intensity = v; this._apply_music_gain(); if (this.musicFilter) this.musicFilter.frequency.setTargetAtTime(v > 0 ? 18000 : 5000, this.ctx.currentTime, 0.2); }
+  set_intensity(v) { this.intensity = v; this._apply_music_gain(); if (this.musicFilter) this.musicFilter.frequency.setTargetAtTime(v > 0 ? 9000 + 9000 * (this.heat || 0) : 5000, this.ctx.currentTime, 0.2); }
+  set_heat(h) {
+    this.heat = h < 0 ? 0 : h > 1 ? 1 : h;
+    if (!this.ctx) return;
+    this._apply_music_gain();
+    if (this.musicFilter) this.musicFilter.frequency.setTargetAtTime(this.intensity > 0 ? 9000 + 9000 * this.heat : 5000, this.ctx.currentTime, 0.25);
+  }
   set_track(i) { this.track = i % TRACKS.length; this._step = 0; this._apply_music_gain(); }
 
   // ------------------------------------------------------------ low-level voices
@@ -337,5 +345,74 @@ const SFX = {
   fire_loop(a, v) {
     a._tone('sawtooth', 120, 70, 0.3, 0.25 * v, { lp: 600 });
     a._noise_hit(0.3, 0.3 * v, { f0: 500, q: 0.7 });
+  },
+  rip(a, v) {
+    a._noise_hit(0.16, 0.8 * v, { f0: 1800, f1: 160, type: 'lowpass', q: 0.7 });
+    a._tone('square', 190, 52, 0.14, 0.5 * v, { lp: 700 });
+    a._tone('sine', 88, 38, 0.26, 0.85 * v);
+    a._noise_hit(0.08, 0.5 * v, { f0: 900, f1: 300, q: 2.2, delay: 0.05 });
+  },
+  rip_shove(a, v, p = 1) {
+    a._noise_hit(0.14, 0.5 * v, { f0: 420 * p, f1: 1700 * p, type: 'bandpass', q: 1.3, sweep: 0.7 });
+    a._tone('sine', 150 * p, 62, 0.13, 0.5 * v);
+  },
+  chain(a, v, p = 1) {
+    a._tone('triangle', 660 * p, 660 * p, 0.07, 0.3 * v);
+    a._tone('triangle', 990 * p, 990 * p, 0.1, 0.32 * v, { delay: 0.055 });
+    a._tone('sine', 1320 * p, 1320 * p, 0.14, 0.2 * v, { delay: 0.11 });
+  },
+  feed(a, v) {
+    a._tone('sine', 520, 780, 0.12, 0.4 * v);
+    a._tone('sine', 780, 1170, 0.16, 0.36 * v, { delay: 0.08 });
+    a._tone('triangle', 390, 390, 0.3, 0.22 * v, { delay: 0.08 });
+  },
+  arm(a, v) {
+    a._noise_hit(0.05, 0.4 * v, { f0: 3200, q: 1.2 });
+    a._tone('square', 440, 660, 0.08, 0.26 * v, { lp: 2200 });
+    a._tone('square', 660, 960, 0.12, 0.22 * v, { lp: 2600, delay: 0.08 });
+    a._noise_hit(0.05, 0.34 * v, { f0: 2600, q: 1.2, delay: 0.17 });
+  },
+  overcharge(a, v) {
+    a._tone('sawtooth', 98, 420, 0.55, 0.36 * v, { lp: 2400, glide: 0.75 });
+    a._tone('square', 196, 840, 0.5, 0.2 * v, { lp: 3000, glide: 0.75 });
+    a._noise_hit(0.6, 0.45 * v, { f0: 500, f1: 6000, type: 'bandpass', q: 1.6, sweep: 0.8 });
+    a._tone('sine', 70, 40, 0.4, 0.7 * v);
+  },
+  surge(a, v) {
+    a._tone('sawtooth', 66, 48, 1.5, 0.5 * v, { lp: 520, glide: 1, a: 0.04 });
+    a._tone('sawtooth', 99, 72, 1.4, 0.32 * v, { lp: 640, glide: 1, a: 0.04 });
+    a._tone('square', 33, 28, 1.6, 0.42 * v, { lp: 220, a: 0.05 });
+    a._noise_hit(1.0, 0.42 * v, { f0: 240, f1: 900, type: 'bandpass', q: 1.1, sweep: 0.6 });
+  },
+  tithe(a, v) {
+    for (const [f, d, w] of [[196, 1.3, 0.3], [392, 1.1, 0.2], [587, 0.9, 0.14], [784, 0.7, 0.1]]) a._tone('sine', f, f, d, w * v, { a: 0.005 });
+    a._tone('sawtooth', 65, 49, 1.1, 0.3 * v, { lp: 420 });
+    a._noise_hit(0.5, 0.3 * v, { f0: 180, f1: 60, type: 'lowpass' });
+  },
+  howl(a, v, p = 1) {
+    a._tone('sawtooth', 280 * p, 560 * p, 0.3, 0.22 * v, { lp: 1500, glide: 0.55, a: 0.05 });
+    a._tone('sawtooth', 560 * p, 310 * p, 0.5, 0.22 * v, { lp: 1300, glide: 1, delay: 0.26, a: 0.03 });
+    a._noise_hit(0.5, 0.12 * v, { f0: 800 * p, f1: 500 * p, q: 2, type: 'bandpass', delay: 0.05 });
+  },
+  hound_bite(a, v, p = 1) {
+    a._noise_hit(0.09, 0.6 * v, { f0: 1500 * p, f1: 500 * p, q: 1.4, sweep: 0.8 });
+    a._tone('square', 230 * p, 86 * p, 0.1, 0.4 * v, { lp: 1200 });
+  },
+  vent_birth(a, v) {
+    a._noise_hit(0.42, 0.5 * v, { f0: 220, f1: 900, type: 'bandpass', q: 1.1, sweep: 0.8 });
+    a._tone('sawtooth', 120, 58, 0.42, 0.34 * v, { lp: 800 });
+  },
+  vent_die(a, v) {
+    a._noise_hit(0.6, 0.9 * v, { f0: 1300, f1: 70, type: 'lowpass', q: 0.6 });
+    a._tone('sawtooth', 190, 38, 0.55, 0.45 * v, { lp: 1000, glide: 0.9 });
+    a._tone('sine', 110, 30, 0.5, 0.8 * v);
+  },
+  lockdown(a, v) {
+    for (let i = 0; i < 4; i++) a._tone('square', i % 2 ? 392 : 523, i % 2 ? 392 : 523, 0.16, 0.3 * v, { lp: 1500, delay: i * 0.2 });
+    a._tone('sawtooth', 65, 49, 1.0, 0.35 * v, { lp: 500, delay: 0.1 });
+  },
+  fuse(a, v) {
+    for (let i = 0; i < 3; i++) a._tone('square', 1100, 1500, 0.05, 0.24 * v, { lp: 3500, delay: i * 0.09 });
+    a._noise_hit(0.32, 0.22 * v, { f0: 2400, f1: 5200, type: 'bandpass', q: 2, sweep: 0.8 });
   },
 };

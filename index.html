@@ -14,12 +14,27 @@
   <div id="hurt"></div>
   <div id="pickflash"></div>
   <div id="lavaflash"></div>
+  <div id="oc-edge"></div>
+  <div id="lowhp"></div>
 
   <div id="hud" class="hidden">
     <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><b></b></div>
+    <div id="popups"></div>
+    <div id="chain" class="hidden">
+      <div id="chain-count">×0</div>
+      <div id="chain-tier">×1.00</div>
+      <div id="chain-bar"><div id="chain-fill"></div></div>
+    </div>
+    <div id="rip-hint" class="hidden"><kbd>V</kbd> RIP</div>
+    <div id="overcharge" class="hidden"><span id="oc-label">OVERCHARGE</span> <span id="oc-t">0.0s</span></div>
     <div id="topbar">
       <div id="levelinfo"><div id="lvl-code">SECTOR 01</div><div id="lvl-name">BLOODWORKS</div></div>
-      <div id="kills"><span class="lbl">DEMONS SLAIN</span><span id="kills-num">0</span><span class="sep">/</span><span id="kills-total">0</span></div>
+      <div id="topright">
+        <div id="tithe"><span class="lbl">TITHE</span><span id="tithe-num">0</span><span class="sep">/</span><span id="tithe-need">0</span></div>
+        <div id="tithe-bar"><div id="tithe-fill"></div></div>
+        <div id="pressure-row"><span class="lbl">HELL PRESSURE</span><div id="pressure-bar"><div id="pressure-fill"></div></div></div>
+        <div id="score-row"><span class="lbl">SCORE</span><span id="score-num">000000</span><span id="slain-row">SLAIN <span id="kills-num">0</span>/<span id="kills-total">0</span></span></div>
+      </div>
     </div>
     <div id="feed"></div>
     <div id="banner"><div id="banner-code"></div><div id="banner-name"></div><div id="banner-sub"></div></div>
@@ -34,6 +49,8 @@
         <div class="stat"><div class="stat-label">VITALS</div><div class="stat-num" id="hp-num">100</div></div>
         <div class="sb-div"></div>
         <div class="stat"><div class="stat-label">ARMOR</div><div class="stat-num armor" id="armor-num">0</div></div>
+        <div class="sb-div"></div>
+        <div class="stat stat-dash"><div class="stat-label">DASH</div><div class="dash-pips"><i id="dash-pip-0" class="on"></i><i id="dash-pip-1" class="on"></i></div></div>
       </div>
       <div class="sb-cell sb-mid">
         <div class="wrow">
@@ -62,8 +79,19 @@
       <div class="kicker">A FAST-PACED RETRO FPS</div>
       <h1 class="logo">HELL<span>GATE</span></h1>
       <div class="tagline">RIP &nbsp;•&nbsp; CLEANSE &nbsp;•&nbsp; SURVIVE</div>
-      <p class="blurb">Three sectors. One gate. Everything behind it wants you dead.<br>
-      Five weapons — three primary, two secondary — and a dash that keeps you alive.</p>
+      <p class="blurb">Three sectors. One gate that eats souls — and everything behind it wants you dead.<br>
+      Feed the gate its tithe, RIP the wounded to heal, chain kills to go <b>OVERCHARGE</b>.<br>
+      Stall, and Hell Pressure sends more.</p>
+      <div id="diff-pick">
+        <div class="diff-label">CHOOSE YOUR DESCENT</div>
+        <div class="diff-row">
+          <button class="diff-btn" data-diff="grunt">GRUNT</button>
+          <button class="diff-btn active" data-diff="slayer">SLAYER</button>
+          <button class="diff-btn locked" data-diff="nightmare">NIGHTMARE (LOCKED)</button>
+        </div>
+        <div id="diff-desc"></div>
+        <div id="diff-best"></div>
+      </div>
       <div class="btn-col">
         <button id="btn-start" class="btn btn-primary">ENTER THE HELLGATE</button>
         <button id="btn-controls" class="btn">CONTROLS &amp; SETTINGS</button>
@@ -76,7 +104,8 @@
           <div><kbd>RMB</kbd> or <kbd>F</kbd></div><div>Fire SECONDARY weapon</div>
           <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></div><div>Pick primary — Ripper / Scattergun / Vulcan</div>
           <div><kbd>Q</kbd> or wheel</div><div>Cycle secondary — Thumper / Nova Lance</div>
-          <div><kbd>SHIFT</kbd></div><div>Demon-dash (brief burst of speed)</div>
+          <div><kbd>V</kbd> or middle mouse</div><div>RIP — execute a wounded demon, heal, refill a dash, reset the cooldown</div>
+          <div><kbd>SHIFT</kbd></div><div>Demon-dash — two charges, dodges fire while dashing</div>
           <div><kbd>SPACE</kbd></div><div>Jump</div>
           <div><kbd>M</kbd></div><div>Mute / unmute</div>
           <div><kbd>ESC</kbd></div><div>Pause</div>
@@ -86,7 +115,7 @@
           <label>Music volume <input type="range" id="set-music" min="0" max="1" step="0.05" value="0.6"> <output id="out-music">60%</output></label>
           <label>SFX volume <input type="range" id="set-sfx" min="0" max="1" step="0.05" value="0.9"> <output id="out-sfx">90%</output></label>
         </div>
-        <p class="tip">TIP: Shotgun and Thumper fire once per click. Kill everything in a sector to light the exit gate, then step on it.</p>
+        <p class="tip">TIP: Every kill pays tithe. Fill the tithe bar to open the exit gate — then decide whether to leave or stay and chain for a higher rank. Stall and HELL PRESSURE overflows into a SURGE. Shoot barrels, RIP wounded demons, and never stop moving.</p>
       </div>
       <div class="menu-foot">Everything here is original and generated in code — textures, demon sprites, weapon art, sound and soundtrack. Best in Chrome / Edge / Firefox with a mouse.</div>
     </div>
@@ -111,7 +140,7 @@
         </div>
       </div>
       <div class="modal-controls">
-        <span><kbd>WASD</kbd> move</span><span><kbd>LMB</kbd> primary</span><span><kbd>RMB</kbd> secondary</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> primary</span><span><kbd>Q</kbd> secondary</span><span><kbd>SHIFT</kbd> dash</span><span><kbd>SPACE</kbd> jump</span>
+        <span><kbd>WASD</kbd> move</span><span><kbd>LMB</kbd> primary</span><span><kbd>RMB</kbd> secondary</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> primary</span><span><kbd>Q</kbd> secondary</span><span><kbd>V</kbd> rip</span><span><kbd>SHIFT</kbd> dash</span><span><kbd>SPACE</kbd> jump</span>
       </div>
     </div>
   </div>
@@ -121,6 +150,7 @@
     <div class="modal">
       <div class="kicker" id="clear-code">SECTOR 01</div>
       <h2 class="modal-title clear-title" id="clear-title">SECTOR CLEARED</h2>
+      <div id="clear-rank" class="rank-badge">A</div>
       <div class="stats-grid" id="clear-stats"></div>
       <div class="btn-col">
         <button id="btn-descend" class="btn btn-primary">DESCEND DEEPER</button>
@@ -147,7 +177,9 @@
       <div class="kicker">THE GATE IS SILENT</div>
       <h2 class="modal-title victory-title">HELLGATE SILENCED</h2>
       <p class="victory-sub">Three sectors of hell went quiet under your boots. Whatever was on the other side has stopped knocking.</p>
+      <div id="victory-rank" class="rank-badge">S</div>
       <div class="stats-grid" id="victory-stats"></div>
+      <div id="victory-best" class="best-line"></div>
       <div class="btn-col">
         <button id="btn-again" class="btn btn-primary">RUN IT AGAIN</button>
         <button id="btn-victory-title" class="btn">TITLE SCREEN</button>

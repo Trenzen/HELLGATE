@@ -41,6 +41,9 @@ export class World {
     this.lava_cells = [];
     this.enemy_spawns = [];
     this.pickup_spawns = [];
+    this.barrel_spawns = [];
+    this.vent_spawns = [];
+    this.lockdown = null;
     this.spawn = { x: 0, z: 0 };
     this.exit_cx = 0; this.exit_cz = 0;
     this.flow = new Int32Array(n).fill(-2);
@@ -72,6 +75,9 @@ export class World {
         if (ch === 'X') { this.exit_cx = cx; this.exit_cz = cz; this.exit = p; continue; }
         if (ENEMY_CHARS[ch]) { this.enemy_spawns.push({ type: ENEMY_CHARS[ch], cx, cz, x: p.x, z: p.z }); continue; }
         if (PICKUP_CHARS[ch]) { this.pickup_spawns.push({ type: PICKUP_CHARS[ch], cx, cz, x: p.x, z: p.z }); continue; }
+        if (ch === 'o') { this.barrel_spawns.push({ cx, cz, x: p.x, z: p.z }); continue; }
+        if (ch === 'H') { this.vent_spawns.push({ cx, cz, x: p.x, z: p.z }); continue; }
+        if (ch === 'Z') { this.lockdown = { cx, cz, x: p.x, z: p.z }; continue; }
       }
     }
     if (!this.exit) { this.exit_cx = this.w - 2; this.exit_cz = this.h - 2; this.exit = this.cell_center(this.exit_cx, this.exit_cz); }

@@ -640,6 +640,77 @@ function weapon_icon(kind) {
   return c;
 }
 
+// ============================================================ HELLHOUND (fast flanker)
+function hound_frame(mode) {
+  const c = make_canvas(84, 66), g = c.getContext('2d');
+  const attack = mode === 'attack';
+  const sw = mode === 'walkB' ? 5 : -5;
+  const H = '#5c1a12', L = '#8e2f1a', D = '#3a0f0c', DD = '#240909', GLOW = '#ffb03a', EYE = '#fff08a', BONE = '#f4e6c8';
+  // tail (flaming)
+  const ty = attack ? 6 : 10;
+  curve(g, [[62, 28], [74, 22], [79, ty]], 5, D, OUT);
+  curve(g, [[65, 26], [75, 21], [80, ty - 1]], 2.4, GLOW);
+  glow_ball(g, 80, ty - 1, 6, ['rgba(255,110,30,0.45)', 'rgba(255,190,70,0.85)', '#fff2c0']);
+  // hind hump
+  oell(g, 50, 30, 20, 17, D, OUT, 2);
+  ell(g, 48, 24, 14, 8, H);
+  // spine spikes
+  for (let i = 0; i < 5; i++) poly(g, [[36 + i * 7, 15 - i], [39 + i * 7, 4 - i * 0.5], [43 + i * 7, 15 - i]], i % 2 ? GLOW : L);
+  // front legs
+  for (const side of [-1, 1]) {
+    const o = side < 0 ? sw : -sw;
+    const lx = side < 0 ? 25 : 55;
+    const raise = attack ? 9 : 0;
+    limb(g, lx, 38, lx + o, 52 - raise, 7, D);
+    const px = lx + o, py = 54 - raise;
+    oell(g, px, py, 6, 4, H);
+    for (let i = 0; i < 3; i++) poly(g, [[px - 5 + i * 4, py + 1], [px - 7 + i * 4, py + 8], [px - 1 + i * 4, py + 3]], BONE);
+  }
+  // head (low, front)
+  const hy = attack ? 34 : 30;
+  poly(g, [[26, hy - 10], [19, hy - 25], [34, hy - 13]], D);
+  poly(g, [[50, hy - 10], [57, hy - 25], [42, hy - 13]], D);
+  poly(g, [[27, hy - 11], [22, hy - 21], [32, hy - 13]], L);
+  poly(g, [[49, hy - 11], [54, hy - 21], [44, hy - 13]], L);
+  oell(g, 38, hy, 17, 14, H, OUT, 2);
+  ell(g, 38, hy - 5, 11, 6, L);
+  // brow + eyes
+  poly(g, [[24, hy - 3], [37, hy + 1], [51, hy - 3], [51, hy + 1], [37, hy + 5], [24, hy + 1]], DD);
+  r(g, 28, hy, 6, 3, '#1a0505'); r(g, 42, hy, 6, 3, '#1a0505');
+  r(g, 29, hy, 4, 2, attack ? '#ffffff' : EYE); r(g, 43, hy, 4, 2, attack ? '#ffffff' : EYE);
+  // snout
+  ell(g, 38, hy + 9, 9, 6, D);
+  r(g, 34, hy + 6, 3, 2, '#1a0404'); r(g, 40, hy + 6, 3, 2, '#1a0404');
+  if (attack) {
+    ell(g, 38, hy + 15, 12, 7, '#220606');
+    ell(g, 38, hy + 17, 7, 3.5, '#8a1c1c');
+    for (let i = 0; i < 6; i++) {
+      poly(g, [[28 + i * 4, hy + 11], [30 + i * 4, hy + 18], [32 + i * 4, hy + 11]], BONE);
+      poly(g, [[28 + i * 4, hy + 21], [30 + i * 4, hy + 15], [32 + i * 4, hy + 21]], BONE);
+    }
+  } else {
+    r(g, 28, hy + 12, 20, 3, '#220606');
+    for (const tx of [30, 41]) poly(g, [[tx, hy + 14], [tx + 2, hy + 9], [tx + 5, hy + 14]], BONE);
+    for (const tx of [34, 38]) poly(g, [[tx, hy + 13], [tx + 1.6, hy + 17], [tx + 3.4, hy + 13]], BONE);
+  }
+  return c;
+}
+
+function hound_corpse() {
+  const c = make_canvas(84, 34), g = c.getContext('2d');
+  ell(g, 42, 27, 38, 6, 'rgba(70,8,10,0.88)');
+  ell(g, 40, 25, 24, 5, 'rgba(140,22,20,0.9)');
+  oell(g, 40, 20, 26, 9, '#4a1410');
+  ell(g, 38, 16, 15, 5, '#6e2116');
+  for (let i = 0; i < 4; i++) poly(g, [[28 + i * 7, 10], [31 + i * 7, 2], [34 + i * 7, 10]], '#8a2a18');
+  oell(g, 16, 19, 10, 7, '#5c1a12');
+  r(g, 10, 21, 5, 2, '#7d1b1b');
+  for (const tx of [9, 13]) poly(g, [[tx, 23], [tx + 1.5, 28], [tx + 3, 23]], '#f4e6c8');
+  curve(g, [[62, 20], [72, 24], [80, 18]], 3, '#3a0f0c');
+  r(g, 30, 28, 8, 2, '#c93a3a'); r(g, 50, 29, 6, 2, '#c93a3a');
+  return c;
+}
+
 // ============================================================ export
 function frame_set(fn, name) {
   return {
@@ -655,6 +726,7 @@ export function build_enemy_art() {
     imp: { frames: frame_set(imp_frame), corpse: sprite_tex(imp_corpse()) },
     brute: { frames: frame_set(brute_frame), corpse: sprite_tex(brute_corpse()) },
     tyrant: { frames: frame_set(tyrant_frame), corpse: sprite_tex(tyrant_corpse()) },
+    hound: { frames: frame_set(hound_frame), corpse: sprite_tex(hound_corpse()) },
   };
 }
 
