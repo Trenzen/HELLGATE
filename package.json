@@ -9,7 +9,8 @@
     "watch": "node scripts/build.mjs --watch",
     "start": "node server.mjs",
     "dev": "node scripts/build.mjs && node server.mjs",
-    "validate": "node scripts/validate-levels.mjs"
+    "validate": "node scripts/validate-levels.mjs",
+    "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

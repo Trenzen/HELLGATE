@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <b>Three sectors. One gate that eats souls. Everything behind it wants you dead.</b><br>
-  <sub>An original, old-school browser FPS. No engine, no asset pack, no build pipeline beyond one esbuild command —<br>every texture, demon, gun painting, sound and riff is written in code at runtime.</sub>
+  <b>Seven sectors. Endless waves. Pacts. A daily seed. One gate that eats souls — and everything behind it wants you dead.</b><br>
+  <sub>An original, old-school browser FPS. No engine, no asset pack, no build pipeline beyond one esbuild command —<br>every texture, demon, gun painting, sound, riff and particle is written in code at runtime. Installable, plays offline.</sub>
 </p>
 
 <p align="center">
@@ -20,7 +20,19 @@
 </p>
 <p align="center">
   <img src="docs/screenshots/throne-of-ash.png" alt="Sector 03 — The Throne of Ash: Nova Lance hitting the Ash Tyrant" width="49%">
-  <img src="docs/screenshots/title.png" alt="HELLGATE title screen — difficulty picker and best run" width="49%">
+  <img src="docs/screenshots/title.png" alt="HELLGATE title screen — mode picker, difficulty picker and best run" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/bone-cathedral.png" alt="Sector 04 — Bone Cathedral: skull-niche walls, bone ribs overhead, ivory floor" width="49%">
+  <img src="docs/screenshots/toxic-pit.png" alt="Sector 05 — The Toxic Pit: containment vats, acid channels, grated floor" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/gilded-vault.png" alt="Sector 06 — The Gilded Vault: gold-and-obsidian walls, star-vault ceiling, marble floor" width="49%">
+  <img src="docs/screenshots/abyss.png" alt="Sector 07 — The Abyss: obsidian and flesh walls, glass floor over plasma, void ceiling" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/pact.png" alt="Pact choice — three cards between Ascendant waves in Endless" width="49%">
+  <img src="docs/screenshots/endless.png" alt="Endless mode — wave counter in place of the tithe, packs closing in" width="49%">
 </p>
 
 ---
@@ -40,7 +52,11 @@ npm install
 npm run dev        # → http://localhost:5173
 ```
 
-Pick a difficulty, click **ENTER THE HELLGATE**. The browser captures your mouse. Hold left button to shoot, keep moving, and feed the gate its tithe.
+Pick a mode (**CAMPAIGN**, **ENDLESS**, **DAILY**) and a difficulty, click **ENTER THE HELLGATE** — or just press <kbd>Enter</kbd>. The browser captures your mouse. Hold left button to shoot, keep moving, and feed the gate its tithe.
+
+- **Install it** — the page ships a web manifest and a service worker, so Chrome/Edge/Brave offer *Install HELLGATE* and it runs fully offline after first load.
+- **Share a run** — `?seed=anything` pins an Endless run to a reproducible seed; `?daily=YYYYMMDD` opens that day's Daily Descent.
+- **Gamepad** — plug in a controller and it just works (see Controls).
 
 > **Hosting note:** `dist/game.js` is checked in, so the repo root is also a ready-to-serve static site — drop it on GitHub Pages, Netlify, Vercel or any static host and it just runs.
 
@@ -48,12 +64,14 @@ Pick a difficulty, click **ENTER THE HELLGATE**. The browser captures your mouse
 
 ## 🔥 What is HELLGATE?
 
-HELLGATE is a love letter to 1993-era rip-and-tear shooters, rebuilt for the browser from scratch. Not a clone, not a wrapper — an original setting, original demons, original art direction, and an original three-track metal soundtrack, all generated in the browser with WebGL and the Web Audio API.
+HELLGATE is a love letter to 1993-era rip-and-tear shooters, rebuilt for the browser from scratch. Not a clone, not a wrapper — an original setting, original demons, original art direction, seven sectors, and a six-track metal soundtrack, all generated in the browser with WebGL and the Web Audio API.
 
 - **Fast.** 11.6 m/s strafe-and-shoot movement, a two-charge demon-dash, instant weapon swaps, zero reloads, zero stamina bars. Demons sprint at you — kill fast or get swarmed.
 - **Dual-wield minded.** You always carry a **primary** (left mouse) and a **secondary** (right mouse / `F`). They have independent fire clocks, so you can weave bullets and rockets in the same breath.
 - **Brutal.** **RIP** the wounded to heal, refill your dash and keep the chain alive. **Chain kills** to climb score tiers and trigger **OVERCHARGE**. Stall, and **Hell Pressure** overflows into a **SURGE**.
-- **Self-contained.** One HTML page, one bundled JS file, three local font files. **Zero image, audio or model files.** Pull the plug on the internet and it still runs.
+- **Never over.** The campaign is seven sectors and a throne. Beyond it: **Endless** — one arena, escalating waves, a Tyrant every fifth and a **Pact** on the far side of it. **Daily Descent** — the same seeded run for everyone, every day. And **DEFY THE GATE** once per Endless run: pay half your score and the wave restarts under a two-second ward.
+- **Alive.** Every hit throws blood, every blast leaves a shockwave, scorch and smoke, every kill leaves a stain. Ambient embers, spores, gold dust or void motes drift through each sector, themed to its palette.
+- **Self-contained.** One HTML page, one bundled JS file, three local font files, two generated icon PNGs. **Zero image, audio or model files.** Pull the plug on the internet and it still runs — the service worker caches the whole game.
 
 <table>
 <tr>
@@ -152,7 +170,7 @@ Picked on the title screen. **NIGHTMARE unlocks after your first cleared run** (
 
 ### Score & rank
 
-Score per kill = base (`Grunt 100`, `Imp 120`, `Hellhound 200`, `Brute 300`, `Tyrant 800`, elites ×2) × chain tier × (1 + bonuses) × difficulty. Sector clears show score against par and a rank badge; the end-of-run card does the same across all three sectors. Best score and rank for each difficulty are saved in `localStorage` and shown on the title screen.
+Score per kill = base (`Grunt 100`, `Imp 120`, `Hellhound 200`, `Brute 300`, `Tyrant 800`, elites ×2) × chain tier × (1 + bonuses) × difficulty. Sector clears show score against par and a rank badge; the end-of-run card does the same across all seven sectors. Best score and rank for each difficulty are saved in `localStorage` and shown on the title screen.
 
 | Rank | % of par |
 |---|---:|
@@ -162,7 +180,62 @@ Score per kill = base (`Grunt 100`, `Imp 120`, `Hellhound 200`, `Brute 300`, `Ty
 | **C** | 40%+ |
 | **D** | below 40% |
 
-Par: Sector 01 — **5,200** · Sector 02 — **6,800** · Sector 03 — **8,600** · Run — **20,600**.
+Par: Sector 01 — **5,200** · Sector 02 — **6,800** · Sector 03 — **8,600** · Sector 04 — **10,400** · Sector 05 — **11,800** · Sector 06 — **13,200** · Sector 07 — **14,600** · Run — **70,600**.
+
+---
+
+## ♾️ The gate never closes
+
+### Endless
+
+No map, no exit, no tithe. One arena (Bloodworks), one seed, and waves that never stop coming. The HUD swaps the tithe readout for `WAVE n` and `SLAIN k/total` counts the current wave.
+
+- **Wave size** — `6 + 1.4·(n−1)` demons, clamped 6–22. A 2.5 s breather separates waves; spawns land 9–22 m away, out of sight where the map allows.
+- **Composition** — wave 1 is Grunts. Wave 2+ adds **Hellhounds** (~25%), wave 3+ adds **Brutes** (~1/8) and ~20% **volatile imps**.
+- **Ascendant waves** — every 5th wave: 1 **Ash Tyrant** with 2 Imps and 2 Brutes as escorts, plus Grunts/Hounds to fill. Breaking an Ascendant opens the **Pact** choice.
+- **Scaling** — demon HP `×min(1 + 0.04·(n−1), 2.4)`, speed `×min(1 + 0.012·(n−1), 1.15)`, damage `×min(1 + 0.018·(n−1), 1.35)`. Elite chance `diff.elite + 0.015·(n−1)`, capped 55%; at least one elite from wave 6.
+- **Score** — kill score `× (1 + 0.12·(n−1)) × chain × bonuses × difficulty`; each cleared wave pays `+40·n`.
+- **Drops** — an ammo crate at your feet after every wave; every 4th wave also drops armour and a big medkit. **Scattergun** drops after wave 2, **Vulcan** after wave 4, **Nova Lance** after wave 6. You start with Ripper + Thumper.
+- **Rank** — by waves cleared: **S** 20+ · **A** 14+ · **B** 9+ · **C** 5+ · **D** otherwise.
+- **DEFY THE GATE** — once per run, on death: pay half your score to restart the current wave with full vitals, 2 s invulnerability and the wave reset. The button disappears after use.
+- **Personal best toast** — passing your Hall-of-Ash Endless best mid-run announces it.
+
+### Pacts
+
+After every Ascendant wave the game pauses on three cards; pick one with a click or `1` / `2` / `3`. Pacts stack for the rest of the run and never repeat. Ten in the pool:
+
+| Pact | Effect |
+|:---|:---|
+| **HOT BLOOD** | +25% primary fire rate. Armor absorbs 40% instead of 55%. |
+| **BUTCHER** | RIP range +1.4 m, cooldown −35%, execution heal +50%. |
+| **GLASS** | +35% damage dealt. +30% damage taken. |
+| **GREED** | Score ×1.35. Pickups give 25% less. |
+| **HELLFIRE** | Barrel and volatile bursts: +60% damage, +30% radius. |
+| **TRIPLE STEP** | +1 dash charge (a third pip appears). Dash recharge −20%. |
+| **LEECH** | 4% of gun damage heals you, capped at 3 HP/s. |
+| **SECOND WIND** | First lethal hit each wave leaves you at 1 HP with 1 s invulnerability. |
+| **SWARM** | Ripper and Vulcan rounds pierce one extra demon. |
+| **COOL HEAD** | Overcharge lasts +2.5 s. Chain window +0.4 s. |
+
+### Daily Descent
+
+Endless, seeded by the UTC date (`YYYYMMDD`, mulberry32), fixed to **SLAYER**, one scored attempt banked per day. The title screen shows today's seed, your streak, and whether today is already banked. The death screen offers **COPY RESULT**, which copies a single line:
+
+```
+HELLGATE DAILY 2026-12-29 · Wave 7 · 18450 pts · C · seed 20261229
+```
+
+The same code with `?seed=anything` gives a shareable Endless seed; `?daily=YYYYMMDD` opens any day's run.
+
+### Hall of Ash
+
+Local top-5 leaderboards per mode (Campaign, Endless, Daily) live in `localStorage` and are shown in the title screen's **HALL OF ASH** panel, with a WIPE button. Campaign entries are saved on victory; Endless and Daily on death or abandon.
+
+### Anytime flow
+
+- <kbd>Enter</kbd> starts the selected mode from the title, descends on sector clear, retries on death, restarts on victory.
+- <kbd>R</kbd> on the death screen retries immediately.
+- Endless retry starts a fresh run; campaign retry restores the sector entry snapshot.
 
 ---
 
@@ -181,6 +254,25 @@ Par: Sector 01 — **5,200** · Sector 02 — **6,800** · Sector 03 — **8,600
 | `Space` | Jump |
 | `M` | Mute / unmute all audio |
 | `Esc` | Pause — release mouse, restart sector, settings, abandon run |
+| `Enter` | Start from title · next sector on clear · retry on death · restart on victory |
+| `R` | Retry immediately from the death screen |
+| `1` `2` `3` (Pact screen) | Pick a Pact card |
+
+**Gamepad** (standard mapping, polled every frame — plug in and play):
+
+| Pad | Action |
+|:---|:---|
+| Left stick | Move |
+| Right stick | Look |
+| RT | Fire primary |
+| LT | Fire secondary |
+| A | Dash |
+| X | RIP |
+| Y | Jump |
+| LB / RB | Cycle primary |
+| B | Cycle secondary |
+| Start | Pause / resume |
+| A (menus) | Start · retry · descend · pick first Pact |
 
 Sensitivity, music and SFX volume live on both the title screen and the pause menu and persist in `localStorage`.
 Append `?nolock=1` to the URL to play without pointer lock (relative mouse-look; used for automated tests).
@@ -206,13 +298,19 @@ Demons wake when they **see** you, **hear** your gunfire, or take damage. They p
 
 ---
 
-## 🏭 The three sectors
+## 🏭 The seven sectors
 
-| # | Sector | Demons | Barrels | Vents | Theme | New toy | Par |
-|:-:|:---|:---:|:---:|:---:|:---|:---|---:|
-| 01 | **BLOODWORKS** | 14 | 9 | 3 | Weathered brick and torchlit stone | **Scattergun** | 5,200 |
-| 02 | **FURNACE PITS** | 17 | 10 | 3 | Tech-metal foundry, glowing lava channels, first **Ash Tyrant** | **Vulcan** | 6,800 |
-| 03 | **THE THRONE OF ASH** | 19 | 12 | 3 | Rune-carved flesh cathedral over an ash lake, two Tyrants | **Nova Lance** | 8,600 |
+| # | Sector | Demons | Barrels | Vents | Theme | Mood | New toy | Par |
+|:-:|:---|:---:|:---:|:---:|:---|:---|:---|---:|
+| 01 | **BLOODWORKS** | 14 | 9 | 3 | Weathered brick and torchlit stone | ember | **Scattergun** | 5,200 |
+| 02 | **FURNACE PITS** | 17 | 10 | 3 | Tech-metal foundry, glowing lava channels, first **Ash Tyrant** | ember | **Vulcan** | 6,800 |
+| 03 | **THE THRONE OF ASH** | 19 | 12 | 3 | Rune-carved flesh cathedral over an ash lake, two Tyrants | ash | **Nova Lance** | 8,600 |
+| 04 | **BONE CATHEDRAL** | 15 | 9 | 2 | Skull-niche walls, bone-rib vaults, ivory floor, acid fonts | dust | — | 10,400 |
+| 05 | **THE TOXIC PIT** | 16 | 10 | 3 | Containment vats, acid channels, grated catwalks, spore haze | spore | — | 11,800 |
+| 06 | **THE GILDED VAULT** | 15 | 9 | 1 | Gold-and-obsidian walls, star-vault ceiling, marble floor | gold | — | 13,200 |
+| 07 | **THE ABYSS** | 14 | 10 | 3 | Obsidian and flesh, glass floor over plasma, void ceiling | void | — | 14,600 |
+
+Each sector carries its own palette: wall, floor and ceiling textures, fog and light colours, animated lava variant (classic lava on 01–03, acid on 04–05, blue-white plasma on 06–07), ambient particle mood and its own music track.
 
 Every sector also hides one **lockdown seal** (`Z` on the map): step on it and the sector seals for a three-wave ambush (about 20 s of fighting). Pressure is paused during lockdown; survive all three waves and the seal breaks, releasing a ring of supplies and **+750 score**.
 
@@ -227,7 +325,7 @@ Every sector also hides one **lockdown seal** (`Z` on the map): step on it and t
 - Armor eats 55% of incoming damage until it's gone. Pickups refuse to be collected if they'd be wasted. Pickup amounts scale with difficulty.
 - **The exit gate opens when the sector's tithe is paid** — not when the last demon falls. Remaining demons keep hunting; the gate stays green once open.
 - Health, armor, weapons and ammo carry into the next sector. Dying restarts the sector from its entry snapshot (with 1.5 s of grace); your death count sticks for the run stats.
-- Clearing Sector 03 closes the run with a score, rank, chain, RIP count and the rest of the stat sheet.
+- Clearing Sector 07 closes the run with a score, rank, chain, RIP count and the rest of the stat sheet — and files it in the Hall of Ash.
 
 <p align="center">
   <img src="docs/screenshots/sector-cleared.png" alt="Sector clear card — rank S, score vs par, best chain, RIP kills" width="49%">
@@ -244,11 +342,12 @@ Everything is a handful of hand-written ES modules bundled by esbuild into a sin
 |:---|:---|
 | **Renderer** | Three.js `0.188`, WebGL, YXZ-look camera, fog per sector, capped pixel ratio and nearest-filtered textures for the chunky retro read. |
 | **World** | ASCII maps → merged wall geometry with per-face UVs; floor/ceiling/lava planes; circle-vs-grid collision; a DDA grid raycaster for hitscan and line-of-sight; a Dijkstra flow field toward the player rebuilt ~4× a second and on cell change; animated lava + exit pad with pooled point lights. Maps also carry barrel (`o`), vent (`H`) and lockdown (`Z`) spawns. |
-| **Textures** | 64×64 procedural pixel-art canvases (`textures.js`): brick, stone, tech panels, rune walls, flesh walls, floors, ceilings, animated lava, radial glows and shadows — all `THREE.CanvasTexture`, no image downloads. |
+| **Textures** | 64×64 procedural pixel-art canvases (`textures.js`): brick, stone, tech panels, rune walls, flesh walls, bone, toxic, gold, obsidian, floors (ivory, grate, marble, glass), ceilings (ribs, toxic, star, void), three animated lava variants (lava, acid, plasma), radial glows and shadows — all `THREE.CanvasTexture`, no image downloads. |
 | **Sprites** | Every demon has `walkA`, `walkB`, `attack` frames and a flattened corpse, painted on small canvases (`sprites.js`) and drawn as camera-facing billboards with soft blob shadows — including the four-legged hellhound. Barrels and hell vents are painted at runtime the same way. Pickups are 32×32 pixel icons with a hover-bob and a floor glow. |
 | **Viewmodels** | Five 240×150 hand-coded gun paintings (`weaponart.js`) upscaled 3× to a 720×450 overlay canvas: idle bob, look-sway, recoil kick, raise animation, and per-weapon radial muzzle flashes. |
-| **Audio** | A tiny synth engine (`audio.js`): **45 sound effects** built from oscillators, filtered noise and envelopes, plus a look-ahead **step sequencer** at 174–180 BPM playing distorted power-chord chugs, sub-bass stabs, kick, snare and hats. One pattern per sector; the music filter and gain track combat **heat** (chain length + pressure + Overcharge). Unlocks on first click. |
-| **FX** | Additive beam pool for tracers and the Nova Lance, a round-sprite particle pool for sparks / blood / embers / rocket smoke, a jagged blast-star sprite for explosions, screen shake, hurt vignette, lava wash, pickup flash, hitstop and execution slow-mo, floating score popups, gold Overcharge edge glow, low-vitality heartbeat vignette. Lights are pooled at startup — zero shader recompiles mid-fight. |
+| **Audio** | A tiny synth engine (`audio.js`): **45+ sound effects** built from oscillators, filtered noise and envelopes, plus a look-ahead **step sequencer** playing distorted power-chord chugs, sub-bass stabs, kick, snare and hats across **six sector tracks** (174–194 BPM). The music filter and gain track combat **heat** (chain length + pressure + Overcharge). Unlocks on first click. |
+| **FX** | `vfx.js`: additive and smoke GPU point pools for embers, blood sprays, sparks, debris and dust; shock rings on dash, explosions, RIP and wave spawns; hit flashes on demons; floor decals for blood, scorch and cracks; per-sector ambient motes (ember / dust / ash / spore / gold / void). On top of the original additive beam pool (tracers, Nova Lance), blast-star sprite, screen shake, hurt vignette, lava wash, pickup flash, hitstop, execution slow-mo, floating score popups, Overcharge edge glow and heartbeat vignette. Lights are pooled at startup — zero shader recompiles mid-fight. |
+| **Packs & modes** | `rng.js`: mulberry32 seeded streams, daily date seeds. Title mode picker (Campaign / Endless / Daily), wave director, Pact cards, Hall of Ash leaderboards, gamepad polling, `manifest.webmanifest` + `sw.js` service worker (cache `hellgate-v3`), generated PNG icons. |
 | **UI** | Pure DOM/CSS overlay: DOOM-style status bar with primary slots `[1][2][3]`, secondary `[Q]`, vitals, armor, dash pips and big ammo counter; tithe bar, Hell Pressure gauge, score, chain readout with drain timer, RIP prompt, Overcharge badge, boss bar, kill feed, banner, title difficulty picker with saved bests, pause / clear / dead / victory screens, responsive down to 1024 px. |
 
 <details>
@@ -256,21 +355,27 @@ Everything is a handful of hand-written ES modules bundled by esbuild into a sin
 
 ```
 HELLGATE/
-├─ index.html              Page shell, HUD, menus
+├─ index.html              Page shell, HUD, menus, mode picker, Pact + Hall panels
 ├─ styles.css              Status bar, screens, responsive rules
 ├─ server.mjs              Zero-dependency static server (port 5173)
+├─ manifest.webmanifest    Installable PWA manifest
+├─ sw.js                   Service worker (offline cache hellgate-v3)
 ├─ src/
-│  ├─ main.js              Engine: input, player, weapons, AI, props, scoring, FX, HUD, flow, loop
-│  ├─ world.js             Maps → geometry, collision, raycast DDA, flow field, prop spawns
-│  ├─ levels.js            Three ASCII maps + per-sector metadata and par
+│  ├─ main.js              Engine: input, player, weapons, AI, props, scoring, modes, HUD, flow, loop
+│  ├─ vfx.js               Particle pools, shock rings, hit flashes, decals, ambient motes
+│  ├─ rng.js               Seeded RNG + daily date seeds
+│  ├─ world.js             Maps → geometry, collision, raycast DDA, flow field, palettes, prop spawns
+│  ├─ levels.js            Seven ASCII maps + per-sector metadata, mood, music, par
 │  ├─ textures.js          Procedural wall / floor / ceiling / lava / glow art
 │  ├─ sprites.js           Procedural demon frames (incl. hellhound), corpses, pickup icons
 │  ├─ weaponart.js         Procedural first-person weapon viewmodels
-│  └─ audio.js             Synth SFX + look-ahead music sequencer
+│  └─ audio.js             Synth SFX + look-ahead music sequencer (6 tracks)
 ├─ scripts/
 │  ├─ build.mjs            esbuild bundle → dist/game.js
+│  ├─ make-icons.mjs       Renders icon SVG → 192 / 512 PNG (pure Node, no deps)
 │  └─ validate-levels.mjs  Map rectangularity + reachability checks
 ├─ assets/fonts/           Anton, Black Ops One, Press Start 2P (OFL)
+├─ assets/icons/           icon.svg + generated icon-192.png / icon-512.png
 ├─ docs/                   Banner + real in-engine screenshots
 └─ dist/game.js            Built bundle
 ```
@@ -323,7 +428,8 @@ npm run build      # bundle src/main.js → dist/game.js
 npm run watch      # rebuild on change
 npm run dev        # build + serve on http://localhost:5173
 npm start          # serve only
-npm run validate   # sanity-check all three maps
+npm run validate   # sanity-check all seven maps
+npm run icons      # regenerate assets/icons/icon-192.png + icon-512.png from the SVG
 ```
 
 `window.__game` exposes the live state for DevTools tinkering:
@@ -340,6 +446,13 @@ __game.spawn_enemy('hound', x, z, { elite: true, aware: true })
 __game.damage_barrel(b, 50)     // light a barrel's fuse
 __game.step(60, 1 / 60)         // advance one simulated second deterministically
 __game.explode_at(x, y, z, 4.3, 115, true)
+__game.set_mode('endless')      // switch title mode: campaign | endless | daily
+__game.begin_wave(5)            // start an Endless wave directly
+__game.choose_pact(0)           // take the first offered Pact
+__game.defy_gate()              // pay half score and restart the wave
+__game.share_line()             // the shareable result string
+__game.load_hall()              // Hall of Ash contents
+__game.vfx                      // the particle / decal system
 ```
 
 </details>

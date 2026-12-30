@@ -3,16 +3,20 @@ import * as THREE from 'three';
 import { CELL, WALL_CHARS } from './levels.js';
 
 const PALETTES = [
-  { wall: { '#': 'stone', B: 'brick' }, floor: 'stone', ceil: 'rock', fog_mul: 1 },
-  { wall: { '#': 'tech', B: 'metal' }, floor: 'metal', ceil: 'metal', fog_mul: 1 },
-  { wall: { '#': 'rune', B: 'flesh' }, floor: 'ash', ceil: 'flesh', fog_mul: 1 },
+  { wall: { '#': 'stone', B: 'brick' }, floor: 'stone', ceil: 'rock', lava: 'lava', lavaLight: 0xff6a22, ceilTint: 0x8f8f96 },          // 0 Bloodworks
+  { wall: { '#': 'tech', B: 'metal' }, floor: 'metal', ceil: 'metal', lava: 'lava', lavaLight: 0xff6a22, ceilTint: 0x8f8f96 },        // 1 Furnace Pits
+  { wall: { '#': 'rune', B: 'flesh' }, floor: 'ash', ceil: 'flesh', lava: 'lava', lavaLight: 0xff6a22, ceilTint: 0x8f8f96 },          // 2 Throne of Ash
+  { wall: { '#': 'bone', B: 'rune' }, floor: 'ivory', ceil: 'ribs', lava: 'lava', lavaLight: 0xff8a3a, ceilTint: 0x9a948c },          // 3 Bone Cathedral
+  { wall: { '#': 'toxic', B: 'metal' }, floor: 'grate', ceil: 'toxic', lava: 'acid', lavaLight: 0x7dff5a, ceilTint: 0x7c8f84 },       // 4 Toxic Pit
+  { wall: { '#': 'gold', B: 'obsidian' }, floor: 'marble', ceil: 'star', lava: 'lava', lavaLight: 0xffb040, ceilTint: 0x9a9078 },    // 5 Gilded Vault
+  { wall: { '#': 'obsidian', B: 'flesh' }, floor: 'glass', ceil: 'void', lava: 'plasma', lavaLight: 0xa855ff, ceilTint: 0x8a80a8 },  // 6 The Abyss
 ];
 
 const PICKUP_CHARS = {
   '+': 'medkit', m: 'medkit_big', a: 'armor', A: 'ammo', s: 'shells', R: 'rockets', C: 'cells',
   S: 'scattergun', V: 'vulcan', L: 'nova',
 };
-const ENEMY_CHARS = { e: 'grunt', i: 'imp', b: 'brute', t: 'tyrant' };
+const ENEMY_CHARS = { e: 'grunt', i: 'imp', b: 'brute', t: 'tyrant', h: 'hound' };
 
 function repeat_tex(tex, rx, ry) {
   const t = tex.clone();
@@ -139,7 +143,7 @@ export class World {
 
     // ---------------- ceiling
     const ctex = repeat_tex(textures.ceil[palette.ceil], w * 0.75, h * 0.75);
-    const cmat = new THREE.MeshLambertMaterial({ map: ctex, color: 0x8f8f96, side: THREE.DoubleSide });
+    const cmat = new THREE.MeshLambertMaterial({ map: ctex, color: palette.ceilTint || 0x8f8f96, side: THREE.DoubleSide });
     const cgeo = new THREE.PlaneGeometry(w * CELL, h * CELL, 1, 1);
     const ceil = new THREE.Mesh(cgeo, cmat);
     ceil.rotation.x = Math.PI / 2;
@@ -149,7 +153,8 @@ export class World {
 
     // ---------------- lava: merged quads with per-cell UVs so we can scroll the texture
     if (this.lava_cells.length) {
-      const ltex = textures.lava.clone();
+      const lsrc = (textures.lava_variants && textures.lava_variants[palette.lava]) || textures.lava;
+      const ltex = lsrc.clone();
       ltex.wrapS = ltex.wrapT = THREE.RepeatWrapping;
       ltex.repeat.set(1, 1);
       ltex.needsUpdate = true;
@@ -181,7 +186,7 @@ export class World {
         if (picks.length >= 3) break;
       }
       for (const p of picks) {
-        const l = new THREE.PointLight(0xff6a22, 26, 18, 1.8);
+        const l = new THREE.PointLight(palette.lavaLight || 0xff6a22, 26, 18, 1.8);
         l.position.set(p.x, 1.4, p.z);
         this.group.add(l);
       }

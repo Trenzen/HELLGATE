@@ -4,7 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HELLGATE — RIP • CLEANSE • SURVIVE</title>
-<link rel="icon" href="data:,">
+<meta name="theme-color" content="#0a0403">
+<meta name="description" content="HELLGATE — a fast, old-school browser FPS. Seven sectors, Endless waves, Pacts and a daily seed.">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg">
+<link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -30,7 +34,7 @@
     <div id="topbar">
       <div id="levelinfo"><div id="lvl-code">SECTOR 01</div><div id="lvl-name">BLOODWORKS</div></div>
       <div id="topright">
-        <div id="tithe"><span class="lbl">TITHE</span><span id="tithe-num">0</span><span class="sep">/</span><span id="tithe-need">0</span></div>
+        <div id="tithe"><span class="lbl" id="tithe-lbl">TITHE</span><span id="tithe-num">0</span><span class="sep" id="tithe-sep">/</span><span id="tithe-need">0</span></div>
         <div id="tithe-bar"><div id="tithe-fill"></div></div>
         <div id="pressure-row"><span class="lbl">HELL PRESSURE</span><div id="pressure-bar"><div id="pressure-fill"></div></div></div>
         <div id="score-row"><span class="lbl">SCORE</span><span id="score-num">000000</span><span id="slain-row">SLAIN <span id="kills-num">0</span>/<span id="kills-total">0</span></span></div>
@@ -50,7 +54,7 @@
         <div class="sb-div"></div>
         <div class="stat"><div class="stat-label">ARMOR</div><div class="stat-num armor" id="armor-num">0</div></div>
         <div class="sb-div"></div>
-        <div class="stat stat-dash"><div class="stat-label">DASH</div><div class="dash-pips"><i id="dash-pip-0" class="on"></i><i id="dash-pip-1" class="on"></i></div></div>
+        <div class="stat stat-dash"><div class="stat-label">DASH</div><div class="dash-pips"><i id="dash-pip-0" class="on"></i><i id="dash-pip-1" class="on"></i><i id="dash-pip-2" class="off"></i></div></div>
       </div>
       <div class="sb-cell sb-mid">
         <div class="wrow">
@@ -79,9 +83,18 @@
       <div class="kicker">A FAST-PACED RETRO FPS</div>
       <h1 class="logo">HELL<span>GATE</span></h1>
       <div class="tagline">RIP &nbsp;•&nbsp; CLEANSE &nbsp;•&nbsp; SURVIVE</div>
-      <p class="blurb">Three sectors. One gate that eats souls — and everything behind it wants you dead.<br>
+      <p class="blurb">Seven sectors. One gate that eats souls — and everything behind it wants you dead.<br>
       Feed the gate its tithe, RIP the wounded to heal, chain kills to go <b>OVERCHARGE</b>.<br>
-      Stall, and Hell Pressure sends more.</p>
+      Stall, and Hell Pressure sends more. Or skip the map and let <b>ENDLESS</b> bury you.</p>
+      <div id="mode-pick">
+        <div class="diff-label">CHOOSE YOUR MODE</div>
+        <div class="mode-row">
+          <button class="mode-btn active" data-mode="campaign">CAMPAIGN<small>7 sectors</small></button>
+          <button class="mode-btn" data-mode="endless">ENDLESS<small>waves · pacts</small></button>
+          <button class="mode-btn" data-mode="daily">DAILY<small>same seed · all players</small></button>
+        </div>
+        <div id="mode-desc"></div>
+      </div>
       <div id="diff-pick">
         <div class="diff-label">CHOOSE YOUR DESCENT</div>
         <div class="diff-row">
@@ -92,9 +105,15 @@
         <div id="diff-desc"></div>
         <div id="diff-best"></div>
       </div>
+      <div id="daily-line" class="daily-line hidden"></div>
       <div class="btn-col">
         <button id="btn-start" class="btn btn-primary">ENTER THE HELLGATE</button>
+        <button id="btn-hall" class="btn">HALL OF ASH</button>
         <button id="btn-controls" class="btn">CONTROLS &amp; SETTINGS</button>
+      </div>
+      <div id="hall-panel" class="panel hidden">
+        <div class="hall-head"><span>HALL OF ASH</span><button id="btn-hall-wipe" class="mini-btn">WIPE</button></div>
+        <div id="hall-body"></div>
       </div>
       <div id="menu-controls" class="panel hidden">
         <div class="controls-grid">
@@ -109,6 +128,7 @@
           <div><kbd>SPACE</kbd></div><div>Jump</div>
           <div><kbd>M</kbd></div><div>Mute / unmute</div>
           <div><kbd>ESC</kbd></div><div>Pause</div>
+          <div><kbd>GAMEPAD</kbd></div><div>L-stick move · R-stick look · RT primary · LT secondary · A dash · X RIP · Y jump · LB/RB swap · START pause</div>
         </div>
         <div class="settings">
           <label>Mouse sensitivity <input type="range" id="set-sens" min="0.3" max="2.5" step="0.05" value="1"> <output id="out-sens">1.00</output></label>
@@ -158,14 +178,30 @@
     </div>
   </div>
 
+  <!-- ============================== PACT ============================== -->
+  <div id="pact" class="screen hidden">
+    <div class="modal pact-modal">
+      <div class="kicker">ASCENDANT WAVE BROKEN</div>
+      <h2 class="modal-title pact-title">CLAIM A PACT</h2>
+      <p class="pact-sub">The gate offers three. Take one — it stacks for the rest of the run.</p>
+      <div id="pact-cards" class="pact-cards"></div>
+      <div class="pact-hint"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> or click a card</div>
+    </div>
+  </div>
+
   <!-- ============================== DEAD ============================== -->
   <div id="dead" class="screen hidden">
     <div class="modal">
-      <div class="kicker">VITALS FLATLINE</div>
+      <div class="kicker" id="dead-kicker">VITALS FLATLINE</div>
       <h2 class="modal-title dead-title">YOU DIED</h2>
       <p class="dead-sub" id="dead-sub">The gate is still hungry.</p>
+      <div id="dead-rank" class="rank-badge hidden">A</div>
+      <div class="stats-grid hidden" id="dead-stats"></div>
+      <div id="dead-info" class="best-line"></div>
       <div class="btn-col">
+        <button id="btn-defy" class="btn btn-primary hidden">DEFY THE GATE — HALF SCORE</button>
         <button id="btn-retry" class="btn btn-primary">RETRY SECTOR</button>
+        <button id="btn-copy" class="btn hidden">COPY RESULT</button>
         <button id="btn-dead-quit" class="btn btn-danger">ABANDON RUN</button>
       </div>
     </div>
@@ -176,7 +212,7 @@
     <div class="modal">
       <div class="kicker">THE GATE IS SILENT</div>
       <h2 class="modal-title victory-title">HELLGATE SILENCED</h2>
-      <p class="victory-sub">Three sectors of hell went quiet under your boots. Whatever was on the other side has stopped knocking.</p>
+      <p class="victory-sub">Seven sectors of hell went quiet under your boots. Whatever was on the other side has stopped knocking.</p>
       <div id="victory-rank" class="rank-badge">S</div>
       <div class="stats-grid" id="victory-stats"></div>
       <div id="victory-best" class="best-line"></div>
@@ -188,5 +224,10 @@
   </div>
 </div>
 <script src="./dist/game.js"></script>
+<script>
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
+}
+</script>
 </body>
 </html>

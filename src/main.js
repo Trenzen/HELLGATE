@@ -7,6 +7,8 @@ import { build_enemy_art, build_pickup_art } from './sprites.js';
 import { build_weapon_art, FLASH_COLORS } from './weaponart.js';
 import { AudioEngine } from './audio.js';
 import { World } from './world.js';
+import { VFX } from './vfx.js';
+import { mulberry32, hash_str, date_seed, date_key, prev_date_seed } from './rng.js';
 
 // ------------------------------------------------------------------ helpers
 const $ = (id) => document.getElementById(id);
@@ -16,7 +18,12 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const randi = (a, b) => Math.floor(rand(a, b + 1));
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const TAU = Math.PI * 2;
-const NO_LOCK = new URLSearchParams(location.search).has('nolock');
+const QS = new URLSearchParams(location.search);
+const NO_LOCK = QS.has('nolock');
+// seedable rng: Endless / Daily / ?seed= run every roll through this; campaign falls back to Math.random
+const R = () => (G.rng ? G.rng() : Math.random());
+const rpick = (arr) => arr[Math.floor(R() * arr.length)];
+const rint = (a, b) => a + Math.floor(R() * (b - a + 1));
 
 // ------------------------------------------------------------------ tuning
 const PLAYER = {
@@ -104,6 +111,53 @@ function nightmare_unlocked() {
   try { return localStorage.getItem('hellgate_nightmare') === '1'; } catch (e) { return false; }
 }
 
+// ------------------------------------------------------------------ the gate never closes: endless, pacts, daily
+const ENDLESS = {
+  waveDelay: 2.6,           // breather between waves (s)
+  spawnMin: 9, spawnMax: 22, // spawn ring around the player (m)
+  count: (n) => clamp(Math.round(6 + 1.4 * (n - 1)), 6, 22),
+  hpCap: 2.4, speedCap: 1.15, dmgCap: 1.35,
+  ascendantEvery: 5,
+  rankWaves: [['S', 20], ['A', 14], ['B', 9], ['C', 5]],
+};
+const PACTS = [
+  { id: 'hot_blood', name: 'HOT BLOOD', text: '+25% primary fire rate. Armor absorbs 40% instead of 55%.', risk: true },
+  { id: 'butcher', name: 'BUTCHER', text: 'RIP range +1.4 m, cooldown −35%, heal +50%.' },
+  { id: 'glass', name: 'GLASS', text: '+35% damage dealt. +30% damage taken.', risk: true },
+  { id: 'greed', name: 'GREED', text: 'Score ×1.35. Pickups give 25% less.', risk: true },
+  { id: 'hellfire', name: 'HELLFIRE', text: 'Barrels and volatile bursts: +60% damage, +30% radius.' },
+  { id: 'triple_step', name: 'TRIPLE STEP', text: '+1 dash charge. Dash recharge −20%.' },
+  { id: 'leech', name: 'LEECH', text: '4% of gun damage heals you, up to 3 HP/s.' },
+  { id: 'second_wind', name: 'SECOND WIND', text: 'First lethal hit each wave leaves you at 1 HP with 1 s of invulnerability.' },
+  { id: 'swarm', name: 'SWARM', text: 'Ripper and Vulcan rounds pierce 1 extra demon.' },
+  { id: 'cool_head', name: 'COOL HEAD', text: 'Overcharge lasts +2.5 s. Chain window +0.4 s.' },
+];
+const PACT_BY_ID = Object.fromEntries(PACTS.map((p) => [p.id, p]));
+const has_pact = (id) => G.pacts.includes(id);
+const dash_max = () => PLAYER.dashCharges + (has_pact('triple_step') ? 1 : 0);
+const dash_recharge_time = () => PLAYER.dashRecharge * (has_pact('triple_step') ? 0.8 : 1);
+
+function load_hall() {
+  try { const r = JSON.parse(localStorage.getItem('hellgate_hall') || '{}'); return r && typeof r === 'object' ? r : {}; } catch (e) { return {}; }
+}
+function save_hall(h) { try { localStorage.setItem('hellgate_hall', JSON.stringify(h)); } catch (e) { /* ignore */ } }
+function hall_add(mode, entry) {
+  const h = load_hall();
+  const key = mode === 'endless' ? 'endless' : mode === 'daily' ? 'daily' : 'campaign';
+  const list = Array.isArray(h[key]) ? h[key] : [];
+  list.push(entry);
+  list.sort((a, b) => b.score - a.score);
+  h[key] = list.slice(0, 5);
+  save_hall(h);
+}
+function load_daily() {
+  try { const d = JSON.parse(localStorage.getItem('hellgate_daily') || 'null'); return d && typeof d === 'object' ? d : {}; } catch (e) { return {}; }
+}
+function save_daily(d) { try { localStorage.setItem('hellgate_daily', JSON.stringify(d)); } catch (e) { /* ignore */ } }
+function endless_rank(waves) {
+  if (waves >= 20) return 'S'; if (waves >= 14) return 'A'; if (waves >= 9) return 'B'; if (waves >= 5) return 'C'; return 'D';
+}
+
 // ------------------------------------------------------------------ DOM refs
 const canvas = $('game');
 const weaponCanvas = $('weapon');
@@ -122,9 +176,15 @@ const dom = {
   pressureRow: $('pressure-row'), pressureFill: $('pressure-fill'),
   scoreNum: $('score-num'), chain: $('chain'), chainCount: $('chain-count'), chainTier: $('chain-tier'), chainFill: $('chain-fill'),
   ripHint: $('rip-hint'), overcharge: $('overcharge'), ocT: $('oc-t'), ocEdge: $('oc-edge'), lowhp: $('lowhp'),
-  popups: $('popups'), dashPips: [$('dash-pip-0'), $('dash-pip-1')],
+  popups: $('popups'), dashPips: [$('dash-pip-0'), $('dash-pip-1'), $('dash-pip-2')],
   clearRank: $('clear-rank'), victoryRank: $('victory-rank'), victoryBest: $('victory-best'),
   diffDesc: $('diff-desc'), diffBest: $('diff-best'),
+  titheLbl: $('tithe-lbl'), titheSep: $('tithe-sep'),
+  pact: $('pact'), pactCards: $('pact-cards'),
+  deadTitle: document.querySelector('#dead .dead-title'), deadKicker: $('dead-kicker'), deadSub: $('dead-sub'),
+  deadRank: $('dead-rank'), deadStats: $('dead-stats'), deadInfo: $('dead-info'),
+  btnDefy: $('btn-defy'), btnCopy: $('btn-copy'), btnRetry: $('btn-retry'),
+  modeDesc: $('mode-desc'), dailyLine: $('daily-line'), hallPanel: $('hall-panel'), hallBody: $('hall-body'),
 };
 
 // ------------------------------------------------------------------ renderer / scene
@@ -173,6 +233,8 @@ const entityGroup = new THREE.Group();
 const fxGroup = new THREE.Group();
 scene.add(entityGroup);
 scene.add(fxGroup);
+const vfx = new VFX(scene);
+vfx.set_viewport(window.innerHeight, camera.fov);
 
 // ------------------------------------------------------------------ FX pools
 // soft round dot for particle points (white; vertex colors tint it)
@@ -433,6 +495,22 @@ const G = {
   titleYaw: 0,
   hintShown: false,
   pausedFrom: null,
+  // ---- the gate never closes
+  mode: 'campaign',      // campaign | endless | daily
+  modePick: 'campaign',  // what the title screen is set to
+  seed: 0,
+  rng: null,
+  pacts: [],
+  pactOffer: null,
+  endless: null,
+  daily: null,
+  dailySeed: 0,
+  hall: {},
+  lastRun: null,
+  pad: { active: false, mx: 0, my: 0, lx: 0, ly: 0, fire: false, sec: false, dash: false, rip: false, jump: false, pause: false, prev: {} },
+  pauseT: 0,
+  hitFlash: 0,
+  deathSlow: 0,
 };
 
 const keys = new Set();
@@ -510,14 +588,17 @@ function update_hud(force = false) {
   if (force || low !== hudCache.ammoLow) { hudCache.ammoLow = low; dom.ammoNum.classList.toggle('low', low); }
   if (force || w.label !== hudCache.label) { hudCache.label = w.label; dom.ammoLabel.textContent = w.label; }
   if (force || w.name !== hudCache.wname) { hudCache.wname = w.name; dom.weaponName.textContent = w.name; }
-  if (force || G.lv.kills !== hudCache.kills) { hudCache.kills = G.lv.kills; dom.killsNum.textContent = String(G.lv.kills); }
-  if (force || G.lv.total !== hudCache.total) { hudCache.total = G.lv.total; dom.killsTotal.textContent = String(G.lv.total); }
+  const E = G.endless;
+  const kShow = E ? (E.waveKills || 0) : G.lv.kills;
+  const tShowK = E ? (E.waveTotal || 0) : G.lv.total;
+  if (force || kShow !== hudCache.kills) { hudCache.kills = kShow; dom.killsNum.textContent = String(kShow); }
+  if (force || tShowK !== hudCache.total) { hudCache.total = tShowK; dom.killsTotal.textContent = String(tShowK); }
   refresh_slots();
   // boss bar
   let boss = null;
   for (const e of G.enemies) if (e.type === 'tyrant' && e.alive && e.aware) { boss = e; break; }
   if (boss) {
-    const pct = Math.round(clamp(boss.hp / boss.def.hp, 0, 1) * 100) + '%';
+    const pct = Math.round(clamp(boss.hp / (boss.maxHp || boss.def.hp), 0, 1) * 100) + '%';
     if (hudCache.bossShown !== true) { dom.bossbar.classList.remove('hidden'); hudCache.bossShown = true; }
     if (hudCache.bossName !== boss.def.label) { dom.bossName.textContent = boss.def.label; hudCache.bossName = boss.def.label; }
     if (hudCache.boss !== pct) { hudCache.boss = pct; dom.bossFill.style.width = pct; }
@@ -534,13 +615,29 @@ const secCache = { tithe: -1, need: -1, tithePct: -1, open: null, press: -1, hot
 function sync_sector_hud() {
   const S = G.sector; if (!S) return;
   const P = G.player;
-  // tithe
-  const tShow = Math.min(S.tithe, S.need);
-  if (tShow !== secCache.tithe) { secCache.tithe = tShow; dom.titheNum.textContent = String(tShow); }
-  if (S.need !== secCache.need) { secCache.need = S.need; dom.titheNeed.textContent = String(S.need); }
-  const pct = S.need > 0 ? Math.round(tShow / S.need * 100) : 0;
-  if (pct !== secCache.tithePct) { secCache.tithePct = pct; dom.titheFill.style.width = pct + '%'; }
-  if (S.open !== secCache.open) { secCache.open = S.open; dom.tithe.classList.toggle('ready', S.open); }
+  // tithe (campaign) or wave (endless / daily)
+  const E = G.mode !== 'campaign' ? G.endless : null;
+  if (secCache.waveMode !== !!E) {
+    secCache.waveMode = !!E;
+    dom.titheLbl.textContent = E ? 'WAVE' : 'TITHE';
+    dom.titheSep.classList.toggle('hidden', !!E);
+    dom.titheNeed.classList.toggle('hidden', !!E);
+    dom.pressureRow.classList.toggle('hidden', !!E);
+  }
+  if (E) {
+    if (E.wave !== secCache.tithe) { secCache.tithe = E.wave; dom.titheNum.textContent = String(E.wave); }
+    const wp = E.waveTotal > 0 ? Math.round(clamp(E.waveKills / E.waveTotal, 0, 1) * 100) : (E.awaiting ? 0 : 100);
+    if (wp !== secCache.tithePct) { secCache.tithePct = wp; dom.titheFill.style.width = wp + '%'; }
+    const wready = E.awaiting || E.breather > 0;
+    if (wready !== secCache.open) { secCache.open = wready; dom.tithe.classList.toggle('ready', wready); }
+  } else {
+    const tShow = Math.min(S.tithe, S.need);
+    if (tShow !== secCache.tithe) { secCache.tithe = tShow; dom.titheNum.textContent = String(tShow); }
+    if (S.need !== secCache.need) { secCache.need = S.need; dom.titheNeed.textContent = String(S.need); }
+    const pct = S.need > 0 ? Math.round(tShow / S.need * 100) : 0;
+    if (pct !== secCache.tithePct) { secCache.tithePct = pct; dom.titheFill.style.width = pct + '%'; }
+    if (S.open !== secCache.open) { secCache.open = S.open; dom.tithe.classList.toggle('ready', S.open); }
+  }
   // pressure
   const pr = Math.round(S.pressure);
   if (pr !== secCache.press) { secCache.press = pr; dom.pressureFill.style.width = clamp(pr, 0, 100) + '%'; }
@@ -578,14 +675,16 @@ function sync_sector_hud() {
   }
   if (rip !== secCache.rip) { secCache.rip = rip; dom.ripHint.classList.toggle('hidden', !rip); }
   // dash pips
-  const dch = P.dashCharge + (P.dashCharge < PLAYER.dashCharges ? 1 - clamp(P.dashRecharge / PLAYER.dashRecharge, 0, 1) : 0);
+  const dmax = dash_max();
+  const dch = P.dashCharge + (P.dashCharge < dmax ? 1 - clamp(P.dashRecharge / dash_recharge_time(), 0, 1) : 0);
   const dq = Math.round(dch * 10);
-  if (dq !== secCache.dash) {
-    secCache.dash = dq;
+  if (dq !== secCache.dash || secCache.dmax !== dmax) {
+    secCache.dash = dq; secCache.dmax = dmax;
     for (let i = 0; i < dom.dashPips.length; i++) {
       const el = dom.dashPips[i]; if (!el) continue;
+      el.style.display = i < dmax ? '' : 'none';
       el.classList.toggle('on', P.dashCharge > i);
-      el.style.opacity = P.dashCharge > i ? '1' : (i === P.dashCharge ? String(clamp(0.22 + 0.78 * (P.dashRecharge / PLAYER.dashRecharge), 0.2, 1)) : '0.3');
+      el.style.opacity = P.dashCharge > i ? '1' : (i === P.dashCharge ? String(clamp(0.22 + 0.78 * (P.dashRecharge / dash_recharge_time()), 0.2, 1)) : '0.3');
     }
   }
 }
@@ -678,30 +777,34 @@ function load_level(index) {
   ambient.color.setHex(level.ambient);
   ambient.intensity = level.ambientI;
   G.world = new World(scene, index, level, textures);
-  for (const s of G.world.enemy_spawns) {
-    const elite = s.type !== 'tyrant' && Math.random() < G.diff.elite;
-    const volatile = s.type === 'imp' && Math.random() < 0.15;
-    spawn_enemy(s.type, s.x, s.z, { elite, volatile });
-  }
-  for (const s of G.world.pickup_spawns) {
-    const pk = spawn_pickup(s.type, s.x, s.z);
-    if (pk) pk.give = (s.type === 'scattergun' || s.type === 'vulcan' || s.type === 'nova') ? 1 : G.diff.give;
+  const endlessMode = G.mode !== 'campaign';
+  const useRng = G.rng ? R : Math.random;
+  if (!endlessMode) {
+    for (const s of G.world.enemy_spawns) {
+      const elite = s.type !== 'tyrant' && useRng() < G.diff.elite;
+      const volatile = s.type === 'imp' && useRng() < 0.15;
+      spawn_enemy(s.type, s.x, s.z, { elite, volatile });
+    }
+    for (const s of G.world.pickup_spawns) {
+      const pk = spawn_pickup(s.type, s.x, s.z);
+      if (pk) pk.give = (s.type === 'scattergun' || s.type === 'vulcan' || s.type === 'nova') ? 1 : G.diff.give;
+    }
   }
   for (const s of G.world.barrel_spawns) spawn_barrel(s.x, s.z);
-  for (const s of G.world.vent_spawns) spawn_vent(s.x, s.z);
+  if (!endlessMode) for (const s of G.world.vent_spawns) spawn_vent(s.x, s.z);
   const L = G.world.lockdown;
   let baseTithe = 0;
   for (const e of G.enemies) baseTithe += TITHE[e.type] || 1;
   G.sector = {
-    need: Math.max(1, Math.round(baseTithe * TITHE_FRACTION)), tithe: 0, open: false, openedAt: 0, openT: 0,
+    need: endlessMode ? 0 : Math.max(1, Math.round(baseTithe * TITHE_FRACTION)), tithe: 0, open: false, openedAt: 0, openT: 0,
     pressure: 18, surgeT: 0, surgeN: 0, lastKillT: -9, multi: 0, milestone: {},
-    lockdown: L ? { x: L.x, z: L.z, state: 'idle', wave: 0, waveT: 0, queue: [] } : null,
+    lockdown: (!endlessMode && L) ? { x: L.x, z: L.z, state: 'idle', wave: 0, waveT: 0, queue: [] } : null,
   };
 
   const p = G.player;
   p.x = G.world.spawn.x; p.z = G.world.spawn.z; p.y = 0; p.vy = 0; p.vx = 0; p.vz = 0;
   p.yaw = -Math.PI / 2; p.pitch = 0; p.onGround = true; p.dashT = 0; p.dashCd = 0; p.dashX = 0; p.dashZ = 0;
-  p.dashCharge = PLAYER.dashCharges; p.dashRecharge = 0; p.graceT = 0; p.invulnT = 0;
+  p.dashCharge = dash_max(); p.dashRecharge = 0; p.graceT = 0; p.invulnT = 0;
   p.alive = true; p.jumpT = 0;
 
   G.lv = { kills: 0, total: G.enemies.length, time: 0, shots: 0, hits: 0, damage: 0, score: 0, rip: 0, bestChain: 0 };
@@ -713,11 +816,13 @@ function load_level(index) {
   G.viewId = G.weapons.primary; G.viewHoldT = 0; G.primBuf = 0; G.secBuf = 0;
   G.bossEnemy = null;
   beams.clear(); particles.clear();
+  vfx.clear();
+  vfx.set_ambient(level.mood || (index === 2 ? 'ash' : index === 1 ? 'dust' : 'ember'));
   for (const ex of explosionSprites) { ex.active = false; ex.sp.visible = false; ex.mat.opacity = 0; }
   for (const l of explosionLights) { l.intensity = 0; l.userData.dur = 0; }
   for (const l of projLights) { l.intensity = 0; l.userData.owner = null; }
   muzzleLight.intensity = 0;
-  G.world.set_exit_unlocked(false);
+  G.world.set_exit_unlocked(endlessMode);
 
   dom.lvlCode.textContent = level.code;
   dom.lvlName.textContent = level.name;
@@ -780,7 +885,7 @@ function spawn_enemy(type, x, z, opts = {}) {
     e.elite = true;
     const hpMul = 1.55;
     e.maxHp = e.hp = Math.round(def.hp * hpMul * (opts.hpMul || 1));
-    e.speedMul = 1.18;
+    e.speedMul = 1.18 * (opts.speedMul || 1);
     const glowMat = new THREE.SpriteMaterial({ map: textures.glow.orange, color: 0xffa030, transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false });
     const glow = new THREE.Sprite(glowMat);
     glow.scale.set(w * 2.1, def.height * 1.55, 1);
@@ -788,9 +893,13 @@ function spawn_enemy(type, x, z, opts = {}) {
     glow.renderOrder = 2;
     entityGroup.add(glow);
     e.glow = glow; e.glowMat = glowMat;
-  } else if (opts.hpMul) {
-    e.maxHp = e.hp = Math.round(def.hp * opts.hpMul);
+  } else {
+    if (opts.hpMul) e.maxHp = e.hp = Math.round(def.hp * opts.hpMul);
+    if (opts.speedMul) e.speedMul = opts.speedMul;
   }
+  e.dmgMul = opts.dmgMul || 1;
+  if (opts.wave) e.wave = opts.wave;
+  if (opts.spawnT) e.spawnT = opts.spawnT;
   if (opts.volatile) {
     e.volatile = true;
     // ember core: reads as a walking bomb across the room
@@ -892,13 +1001,13 @@ function apply_milestone(m) {
     popup_screen('ARM  +AMMO', 'cyan', cx, cy, 1.15, 28);
     say('CHAIN 10 — ARM', 'good', 1800);
   } else if (m === 15) {
-    G.overcharge = Math.max(G.overcharge, 6);
+    G.overcharge = Math.max(G.overcharge, 6 + (has_pact('cool_head') ? 2.5 : 0));
     audio.play('overcharge', 0.95, 1);
     G.shake = Math.max(G.shake, 0.32);
     popup_screen('OVERCHARGE', 'gold', cx, cy, 1.4, 38);
     say('OVERCHARGE — FREE AMMO, +50% FIRE RATE, +12% SPEED', 'good', 2800);
   } else if (m === 25) {
-    G.overcharge = Math.max(G.overcharge, 8);
+    G.overcharge = Math.max(G.overcharge, 8 + (has_pact('cool_head') ? 2.5 : 0));
     audio.play('overcharge', 1.0, 0.82);
     G.shake = Math.max(G.shake, 0.4);
     popup_screen("GATE'S FAVOR", 'gold', cx, cy, 1.6, 42);
@@ -924,20 +1033,34 @@ function kill_enemy(e, dx = 0, dz = 0, cause = {}) {
     G.shake = Math.max(G.shake, 0.8);
     spawn_explosion(e.x, 2.2, e.z, 1.8);
     particles.burst(e.x, 2.2, e.z, 36, { speed: 10, life: 0.9, up: 2.5, cols: [[1, 0.45, 0.12], [1, 0.82, 0.4], [0.65, 0.1, 0.04]] });
+    vfx.ring(e.x, e.z, 1.2, 11, 0.62, 0xffb040);
+    vfx.ring(e.x, e.z, 0.8, 7, 0.42, 0xff5020, { delay: 0.08 });
+    vfx.flash(e.x, 2.4, e.z, 10, 0xffd070, 0.24);
+    vfx.puff(e.x, 1.8, e.z, 12, { speed: 3, life: 1.6, size: 1.2, size1: 3.6, up: 1.4 });
+    vfx.decal('scorch', e.x, e.z, 5.5, 0.03);
+    G.flashT = Math.max(G.flashT, 0.2);
   } else {
     audio.play('enemy_die', e.type === 'brute' ? 0.9 : 0.68, e.def.pitch * rand(0.92, 1.08));
     particles.burst(e.x, e.height * 0.55, e.z, 14, { speed: 4.5, life: 0.5, up: 1.4, cols: [[0.75, 0.05, 0.03], [0.5, 0.02, 0.02], [0.9, 0.2, 0.06]] });
+    const gore = e.type === 'brute' ? 24 : e.type === 'hound' ? 9 : 14;
+    vfx.blood(e.x, e.height * 0.55, e.z, dx * 0.6, dz * 0.6, gore);
+    vfx.debris(e.x, e.height * 0.5, e.z, e.type === 'brute' ? 10 : 5, [[0.45, 0.04, 0.04], [0.25, 0.02, 0.02], [0.62, 0.12, 0.08]], 5.5, { life: 0.9, size: 0.13 });
+    const cc = G.world.cell_of(e.x, e.z);
+    if (!G.world.is_lava_cell(cc.cx, cc.cz)) vfx.decal('blood', e.x + rand(-0.7, 0.7), e.z + rand(-0.7, 0.7), 1.4 + Math.random() * (e.type === 'brute' ? 2.2 : 1.1), 0.032);
   }
   if (e.elite) {
     audio.play('brute_growl', 0.75, 0.72);
     particles.burst(e.x, e.height * 0.6, e.z, 22, { speed: 6.5, life: 0.6, up: 2.2, cols: [[1, 0.72, 0.2], [1, 0.9, 0.5], [0.9, 0.3, 0.05]] });
+    vfx.ring(e.x, e.z, 0.5, 4.2, 0.4, 0xffc040);
+    vfx.burst(e.x, e.height * 0.55, e.z, 18, { speed: 6.5, life: 0.6, up: 1.6, cols: [[1, 0.78, 0.25], [1, 0.95, 0.55], [1, 0.45, 0.1]], size: 0.2, size1: 0.04 });
   }
 
   const P = G.player, S = G.sector;
+  if (G.endless && e.wave) G.endless.waveKills++;
   if (playerKill && S) {
     // ---- chain: kill opens/refreshes a window, each kill inside it +1
     if (G.chainT > 0) G.chain++; else { G.chain = 1; S.milestone = {}; }
-    G.chainT = CHAIN_WINDOW;
+    G.chainT = CHAIN_WINDOW + (has_pact('cool_head') ? 0.4 : 0);
     if (G.chain > G.lv.bestChain) G.lv.bestChain = G.chain;
     if (G.chain > G.run.bestChain) G.run.bestChain = G.chain;
 
@@ -959,7 +1082,8 @@ function kill_enemy(e, dx = 0, dz = 0, cause = {}) {
     // ---- score
     const cm = chain_mult(G.chain);
     const base = (SCORE[e.type] || 100) * (e.elite ? 2 : 1);
-    const pts = Math.round(base * cm * (1 + bonus) * G.diff.score);
+    const waveMul = G.endless ? 1 + 0.12 * (G.endless.wave - 1) : 1;
+    const pts = Math.round(base * cm * (1 + bonus) * G.diff.score * waveMul * (has_pact('greed') ? 1.35 : 1));
     G.lv.score += pts;
     const tier = chain_tier_index(G.chain);
     popup_world(e.x, e.height + 0.45, e.z, '+' + pts, tier >= 3 ? 'gold' : '', 0.8, 20 + Math.min(14, tier * 2));
@@ -976,14 +1100,14 @@ function kill_enemy(e, dx = 0, dz = 0, cause = {}) {
       if (G.chain >= m && !S.milestone[m]) { S.milestone[m] = true; apply_milestone(m); }
     }
 
-    // ---- tithe
-    add_tithe((TITHE[e.type] || 1) * (e.elite ? 2 : 1), e);
+    // ---- tithe (campaign only; endless pays in score + pacts)
+    if (G.mode === 'campaign') add_tithe((TITHE[e.type] || 1) * (e.elite ? 2 : 1), e);
 
     // ---- pressure vent
     S.pressure = Math.max(0, S.pressure - (PRESSURE_VENT[e.type] || 4) * (e.elite ? 1.5 : 1));
 
     // ---- dash recharge shave
-    if (P.dashCharge < PLAYER.dashCharges) P.dashRecharge = Math.max(0, P.dashRecharge - PLAYER.dashKillShave);
+    if (P.dashCharge < dash_max()) P.dashRecharge = Math.max(0, P.dashRecharge - PLAYER.dashKillShave);
 
     // ---- hitstop & execution slow-mo
     if (pk === 'rip') { G.hitstop = Math.max(G.hitstop, 0.11); G.slowmo = Math.max(G.slowmo, 0.2); }
@@ -1008,8 +1132,9 @@ function kill_enemy(e, dx = 0, dz = 0, cause = {}) {
     let ch = e.def.dropCh * (e.elite ? 1.5 : 1);
     if (pk === 'rip') ch = 1;
     else if (pk === 'lava') ch = e.def.dropCh * 0.35;
-    if (playerKill && Math.random() < ch) rollDrop(pk === 'rip' ? 1.3 : 1);
-    if (e.elite && Math.random() < 0.55) rollDrop(1);
+    const drop_r = R();
+    if (playerKill && drop_r < ch) rollDrop((pk === 'rip' ? 1.3 : 1) * (has_pact('greed') ? 0.75 : 1));
+    if (e.elite && R() < 0.55) rollDrop(1);
   }
 
   // ---- volatile: dying leaves a short visible fuse that bursts; RIP defuses it
@@ -1026,10 +1151,23 @@ function kill_enemy(e, dx = 0, dz = 0, cause = {}) {
 function damage_enemy(e, dmg, dx, dz, kind = 'bullet', cause = null) {
   if (!e.alive || G.state !== 'playing') return;
   alert_enemy(e);
+  if (has_pact('leech') && (kind === 'bullet' || kind === 'beam' || kind === 'explosion')) {
+    const budget = Math.min(G.leechBudget || 0, dmg * 0.04);
+    if (budget > 0.01) {
+      G.leechBudget = (G.leechBudget || 0) - budget;
+      G.player.hp = Math.min(PLAYER.maxHp, G.player.hp + budget);
+    }
+  }
   e.hp -= dmg;
   e.flash = 0.12;
+  const hy = e.y + e.height * rand(0.42, 0.68);
   if (kind === 'bullet' || kind === 'beam') {
-    particles.burst(e.x + rand(-0.2, 0.2), e.y + e.height * rand(0.4, 0.65), e.z + rand(-0.2, 0.2), kind === 'beam' ? 5 : 3, { speed: 3.4, life: 0.32, up: 0.6, cols: [[0.8, 0.06, 0.03], [0.55, 0.03, 0.02]] });
+    particles.burst(e.x + rand(-0.2, 0.2), hy, e.z + rand(-0.2, 0.2), kind === 'beam' ? 5 : 3, { speed: 3.4, life: 0.32, up: 0.6, cols: [[0.8, 0.06, 0.03], [0.55, 0.03, 0.02]] });
+    vfx.blood(e.x, hy, e.z, -dx * 0.5, -dz * 0.5, kind === 'beam' ? 9 : 5);
+    vfx.flash(e.x, hy, e.z, kind === 'beam' ? 1.7 : 0.9, 0xffe6b0, 0.08);
+  } else if (kind === 'explosion' || kind === 'rip') {
+    vfx.blood(e.x, hy, e.z, 0, 0, kind === 'rip' ? 16 : 10);
+    vfx.flash(e.x, hy, e.z, kind === 'rip' ? 2.6 : 1.4, 0xfff0c0, 0.1);
   }
   if (e.hp <= 0) { kill_enemy(e, dx, dz, cause || { type: kind }); return; }
   if (kind !== 'explosion' && Math.random() < e.def.pain) {
@@ -1135,7 +1273,7 @@ function equip_weapon(id) {
 function pickup_apply(p) {
   const P = G.player, W = G.weapons, A = G.ammo;
   let msg = '', sfx = 'pickup', kind = 'good';
-  const gv = p.give || 1;
+  const gv = (p.give || 1) * (has_pact('greed') ? 0.75 : 1);
   const nv = (v) => Math.max(1, Math.round(v * gv));
   switch (p.type) {
     case 'medkit': { const n = nv(25); if (P.hp >= PLAYER.maxHp) return false; P.hp = Math.min(PLAYER.maxHp, P.hp + n); msg = '+' + n + ' VITALS'; break; }
@@ -1366,6 +1504,12 @@ function kill_vent(v) {
   audio.play('vent_die', 0.9, 1);
   spawn_explosion(v.x, 1.2, v.z, 1.0);
   particles.burst(v.x, 1.1, v.z, 30, { speed: 7, life: 0.6, up: 2.2, gravity: 6, cols: [[0.8, 0.12, 0.08], [1, 0.45, 0.16], [0.4, 0.05, 0.04]] });
+  vfx.ring(v.x, v.z, 0.6, 5.5, 0.45, 0xff5a3a);
+  vfx.flash(v.x, 1.2, v.z, 5, 0xffa060, 0.18);
+  vfx.blood(v.x, 1.0, v.z, 0, 0, 26);
+  vfx.debris(v.x, 1.0, v.z, 10, [[0.5, 0.08, 0.08], [0.35, 0.3, 0.25], [0.75, 0.2, 0.12]], 6, { life: 1.0, size: 0.14 });
+  vfx.puff(v.x, 1.0, v.z, 8, { speed: 2.2, life: 1.2, size: 0.8, size1: 2.6, up: 1.1 });
+  if (G.world && !G.world.is_lava_cell(G.world.cell_of(v.x, v.z).cx, G.world.cell_of(v.x, v.z).cz)) vfx.decal('blood', v.x, v.z, 3.0, 0.033);
   G.shake = Math.max(G.shake, 0.3);
   const S = G.sector;
   if (S) {
@@ -1536,7 +1680,7 @@ function update_sector(dt) {
   if (G.ripCd > 0) G.ripCd = Math.max(0, G.ripCd - dt);
   // hell pressure
   const lock = S.lockdown && S.lockdown.state === 'waves';
-  if (!lock) {
+  if (!lock && !G.endless) {
     S.pressure = Math.min(100, S.pressure + PRESSURE_RATE * G.diff.pressure * dt);
     if (S.pressure >= 100) {
       S.pressure = 50; S.surgeT = 1.8; S.surgeN++;
@@ -1606,14 +1750,14 @@ function spawn_fireball(x, y, z, dx, dy, dz, speed, dmg, scale = 1) {
   G.projectiles.push({ kind: 'fireball', x, y, z, vx: dx * speed, vy: dy * speed, vz: dz * speed, life: 6, dmg, ...v });
 }
 
-function spawn_rocket(origin, dir) {
+function spawn_rocket(origin, dir, dmgMul = 1) {
   const mat = new THREE.SpriteMaterial({ map: textures.glow.yellow, color: 0xffd27a, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
   const sp = new THREE.Sprite(mat);
   sp.scale.set(1.25, 1.25, 1);
   sp.position.set(origin.x, origin.y, origin.z);
   sp.renderOrder = 3;
   fxGroup.add(sp);
-  G.rockets.push({ x: origin.x, y: origin.y, z: origin.z, vx: dir.x * 33, vy: dir.y * 33, vz: dir.z * 33, life: 5, sp, mat, trailT: 0 });
+  G.rockets.push({ x: origin.x, y: origin.y, z: origin.z, vx: dir.x * 33, vy: dir.y * 33, vz: dir.z * 33, life: 5, sp, mat, trailT: 0, dmg: 115 * dmgMul });
 }
 
 function remove_projectile_visual(p) {
@@ -1622,8 +1766,22 @@ function remove_projectile_visual(p) {
 }
 
 function explode_at(x, y, z, radius, dmg, selfDamage = false, causeType = 'explosion', skipBarrel = null, friendly = false) {
+  const hell = has_pact('hellfire') && (causeType === 'barrel' || causeType === 'fuse');
+  if (hell) { radius *= 1.3; dmg *= 1.6; }
   spawn_explosion(x, y, z, radius / 3.4);
   particles.burst(x, y, z, 30, { speed: radius * 2.6, life: 0.55, up: 2.2, gravity: 7, cols: [[1, 0.52, 0.16], [1, 0.82, 0.38], [1, 0.28, 0.08], [0.9, 0.9, 0.75]] });
+  // ---- layered VFX: shockwave rings, embers, debris, smoke, scorch
+  vfx.ring(x, z, 0.4, radius * 1.25, 0.42, 0xffb050);
+  vfx.ring(x, z, 0.2, radius * 0.8, 0.3, 0xff5a20, { delay: 0.05 });
+  vfx.flash(x, y, z, radius * 1.35, 0xffe0a0, 0.16);
+  vfx.burst(x, y, z, Math.min(46, Math.round(radius * 9)), { speed: radius * 2.4, life: 0.7, up: 2.6, gravity: 8, drag: 1.1, cols: [[1, 0.6, 0.2], [1, 0.86, 0.45], [1, 0.3, 0.08], [1, 0.95, 0.8]], size: 0.22, size1: 0.03, bounce: 0.2 });
+  vfx.debris(x, y, z, 12, [[0.3, 0.22, 0.18], [0.5, 0.12, 0.08], [0.85, 0.4, 0.12]], radius * 1.8, { life: 1.1, size: 0.14 });
+  vfx.puff(x, y, z, 9, { speed: 2.6, life: 1.5, size: 0.9, size1: 3.4, up: 1.2, cols: [[0.22, 0.2, 0.19], [0.34, 0.29, 0.26], [0.15, 0.13, 0.12]], alpha: 0.45 });
+  if (G.world) {
+    const cc = G.world.cell_of(x, z);
+    if (!G.world.is_lava_cell(cc.cx, cc.cz)) vfx.decal('scorch', x, z, clamp(radius * 1.15, 1.4, 7), 0.03);
+    else vfx.decal('crack', x, z, clamp(radius * 0.9, 1.2, 5), 0.04, 0.7);
+  }
   const dPlayer = Math.hypot(x - G.player.x, y - (G.player.y + 1.2), z - G.player.z);
   G.shake = Math.max(G.shake, clamp(1.1 - dPlayer / 24, 0, 0.9));
   audio.play('explosion', clamp(1.05 - dPlayer / 42, 0.4, 1), rand(0.92, 1.08));
@@ -1696,6 +1854,8 @@ function update_projectiles(dt) {
     const s = p.scale * (1.5 + Math.sin(G.time * 38 + i) * 0.16);
     p.sp.scale.set(s, s, 1);
     if (Math.random() < 0.6) particles.spawn(nx, ny, nz, rand(-0.5, 0.5), rand(-0.2, 0.8), rand(-0.5, 0.5), 0.3, 1, 0.45, 0.12, -0.5, 2.2);
+    if (Math.random() < 0.45) vfx.burst(nx, ny, nz, 1, { speed: 0.9, life: 0.34, gravity: -0.4, drag: 2.2, cols: [[1, 0.55, 0.16], [1, 0.32, 0.08]], size: 0.26 * p.scale, size1: 0.05, spread: 0.04 });
+    if (Math.random() < 0.3) vfx.puff(nx, ny, nz, 1, { speed: 0.35, life: 0.45, size: 0.3, size1: 0.9, up: 0.35, cols: [[0.42, 0.22, 0.14]], alpha: 0.3 });
   }
 
   // player rockets
@@ -1717,7 +1877,7 @@ function update_projectiles(dt) {
     if (boom) {
       remove_projectile_visual(r);
       G.rockets.splice(i, 1);
-      explode_at(boom.x, boom.y, boom.z, 4.3, 115, true);
+      explode_at(boom.x, boom.y, boom.z, 4.3, r.dmg || 115, true);
       continue;
     }
     r.x = nx; r.y = ny; r.z = nz;
@@ -1727,6 +1887,8 @@ function update_projectiles(dt) {
       r.trailT = 0.014;
       particles.spawn(nx, ny, nz, rand(-0.4, 0.4), rand(-0.1, 0.7), rand(-0.4, 0.4), 0.42, 1, 0.55, 0.2, -0.8, 1.8);
       if (Math.random() < 0.5) particles.spawn(nx, ny, nz, rand(-0.8, 0.8), rand(0.2, 1.1), rand(-0.8, 0.8), 0.26, 1, 0.85, 0.45, 0, 2.4);
+      vfx.puff(nx, ny, nz, 1, { speed: 0.5, life: 0.55, size: 0.35, size1: 1.3, up: 0.5, cols: [[0.45, 0.4, 0.38], [0.3, 0.27, 0.25]], alpha: 0.4 });
+      vfx.burst(nx, ny, nz, 1, { speed: 1.2, life: 0.22, gravity: 2, cols: [[1, 0.75, 0.35]], size: 0.18, size1: 0.03, spread: 0.03 });
     }
   }
 }
@@ -1761,6 +1923,7 @@ function begin_enemy_attack(e, kind) {
 function perform_enemy_attack(e, dist) {
   const P = G.player;
   if (G.state !== 'playing') return;
+  G._edm = e.dmgMul || 1;
   const dx = P.x - e.x, dz = P.z - e.z;
   const d = Math.hypot(dx, dz) || 1;
   const nx = dx / d, nz = dz / d;
@@ -1927,7 +2090,7 @@ function update_enemy_ai(e, dt) {
   }
   const dl = Math.hypot(dirX, dirZ);
   if (dl > 0.05) {
-    let speed = e.def.speed * G.diff.speed * (e.elite ? 1.18 : 1);
+    let speed = e.def.speed * G.diff.speed * (e.speedMul || 1);
     if (e.elite && e.type === 'hound') speed *= 1.08;
     if (e.chargeT > 0) speed *= 1.3;
     if (e.type === 'brute' && P.dashT > 0 && dist < 9) speed *= 1.35;
@@ -1972,23 +2135,38 @@ function damage_player(amount, sx, sz, self = false) {
   const P = G.player;
   if (!self) {
     if (P.dashT > 0 || P.invulnT > 0 || P.graceT > 0) return; // dash i-frames, rip i-frames, spawn grace
-    amount *= G.diff.dmg;
+    amount *= G.diff.dmg * (G._edm || 1);
   }
+  if (has_pact('glass')) amount *= 1.3;
   let dmg = amount;
   if (P.armor > 0) {
-    const absorb = Math.min(P.armor, dmg * 0.55);
+    const absorb = Math.min(P.armor, dmg * (has_pact('hot_blood') ? 0.40 : 0.55));
     P.armor -= absorb; dmg -= absorb;
   }
   P.hp -= dmg;
   G.lv.damage += amount;
   G.hurtT = Math.max(G.hurtT, clamp(0.22 + amount / 45, 0.25, 0.6));
   G.shake = Math.max(G.shake, clamp(amount / 40, 0.1, 0.65));
-  if (!self) audio.play('player_hurt', clamp(0.55 + amount / 40, 0.5, 0.95), rand(0.92, 1.06));
+  G.hitFlash = Math.min(1, (G.hitFlash || 0) + clamp(amount / 30, 0.15, 0.6));
   if (sx !== undefined) {
     const dx = P.x - sx, dz = P.z - sz, d = Math.hypot(dx, dz) || 1;
     const k = Math.min(5.5, amount * 0.24);
     P.vx += (dx / d) * k; P.vz += (dz / d) * k;
   }
+  if (has_pact('second_wind') && !G.swUsed && P.hp <= 0) {
+    // SECOND WIND: the first lethal hit each wave leaves you standing on 1 HP
+    G.swUsed = true;
+    P.hp = 1; P.invulnT = Math.max(P.invulnT, 1.0);
+    audio.play('overcharge', 0.8, 0.7);
+    G.shake = Math.max(G.shake, 0.5);
+    say('SECOND WIND — YOU ARE STILL STANDING', 'good', 2600);
+    popup_screen('SECOND WIND', 'gold', window.innerWidth / 2, window.innerHeight * 0.32, 1.3, 34);
+    vfx.ring(P.x, P.z, 0.5, 6, 0.5, 0x9df0b4);
+    G.hurtT = Math.max(G.hurtT, 0.5);
+    update_hud(true);
+    return;
+  }
+  if (!self) audio.play('player_hurt', clamp(0.55 + amount / 40, 0.5, 0.95), rand(0.92, 1.06));
   dom.hurt.classList.add('on');
   if (P.hp <= 0) { P.hp = 0; die(); }
   update_hud(true);
@@ -2091,7 +2269,9 @@ function try_fire(which) {
     return false;
   }
   if (!oc) G.ammo[w.ammo]--;
-  if (which === 'primary') G.weaponCd = w.rate * (oc ? OVERCHARGE_RATE : 1); else G.secCd = w.rate;
+  const rate_mul = which === 'primary' && has_pact('hot_blood') ? 0.8 : 1;
+  if (which === 'primary') G.weaponCd = w.rate * (oc ? OVERCHARGE_RATE : 1) * rate_mul; else G.secCd = w.rate;
+  const dmg_mul = has_pact('glass') ? 1.35 : 1;
   G.weaponFlashT = id === 'thumper' ? 0.09 : id === 'nova' ? 0.1 : id === 'scattergun' ? 0.08 : 0.05;
   G.weaponFlashMax = G.weaponFlashT;
   G.recoil = Math.min(1.5, G.recoil + w.kick * 10);
@@ -2114,8 +2294,10 @@ function try_fire(which) {
       z: camera.position.z + b.fwd.z * 0.75 + b.right.z * 0.3 - b.up.z * 0.28,
     };
     const dir = aim_dir(0);
-    spawn_rocket(origin, dir);
+    spawn_rocket(origin, dir, dmg_mul);
     particles.burst(origin.x, origin.y, origin.z, 6, { speed: 2.2, life: 0.25, up: 0.4, cols: [[0.6, 0.55, 0.5], [1, 0.6, 0.25]] });
+    vfx.sparks(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, [1, 0.7, 0.3], 8);
+    vfx.puff(origin.x, origin.y, origin.z, 3, { speed: 1.2, life: 0.6, size: 0.5, size1: 1.5, up: 0.4, alpha: 0.45 });
   } else if (w.fire === 'nova') {
     const dir = aim_dir(0);
     const origin = camera.position.clone();
@@ -2127,7 +2309,7 @@ function try_fire(which) {
       if (proj < 0.05 || proj > T + e.radius * 2.2) continue;
       const px = ex - dir.x * proj, py = ey - dir.y * proj, pz = ez - dir.z * proj;
       const perp = Math.hypot(px, py, pz);
-      if (perp < 0.95 + e.radius * 0.85) damage_enemy(e, w.dmg, dir.x, dir.z, 'beam');
+      if (perp < 0.95 + e.radius * 0.85) damage_enemy(e, w.dmg * dmg_mul, dir.x, dir.z, 'beam');
     }
     // Nova also rakes barrels and vents along its path
     for (const b of G.barrels) {
@@ -2142,7 +2324,7 @@ function try_fire(which) {
       const ex = v.x - origin.x, ey = 1.0 - origin.y, ez = v.z - origin.z;
       const proj = ex * dir.x + ey * dir.y + ez * dir.z;
       if (proj < 0.05 || proj > T + 1.6) continue;
-      if (Math.hypot(ex - dir.x * proj, ey - dir.y * proj, ez - dir.z * proj) < 1.7) damage_vent(v, w.dmg);
+      if (Math.hypot(ex - dir.x * proj, ey - dir.y * proj, ez - dir.z * proj) < 1.7) damage_vent(v, w.dmg * dmg_mul);
     }
     const sx = camera.position.x + b.right.x * 0.32 - b.up.x * 0.26 + b.fwd.x * 0.6;
     const sy = camera.position.y + b.right.y * 0.32 - b.up.y * 0.26 + b.fwd.y * 0.6;
@@ -2158,28 +2340,47 @@ function try_fire(which) {
     const origin = camera.position;
     let anyHit = false;
     const pellets = w.pellets || 1;
+    const pierce = has_pact('swarm') && w.ammo === 'bullets' ? 1 : 0;
+    const sx = origin.x + b.fwd.x * 0.85 + b.right.x * 0.24 - b.up.x * 0.22;
+    const sy = origin.y + b.fwd.y * 0.85 + b.right.y * 0.24 - b.up.y * 0.22;
+    const sz = origin.z + b.fwd.z * 0.85 + b.right.z * 0.24 - b.up.z * 0.22;
     for (let i = 0; i < pellets; i++) {
       const spread = pellets > 1 ? w.spread * (i === 0 ? 0.45 : 1) : w.spread;
       const dir = aim_dir(spread);
-      const out = cast_hitscan(origin, dir, w.range || 75);
-      const sx = origin.x + b.fwd.x * 0.85 + b.right.x * 0.24 - b.up.x * 0.22;
-      const sy = origin.y + b.fwd.y * 0.85 + b.right.y * 0.24 - b.up.y * 0.22;
-      const sz = origin.z + b.fwd.z * 0.85 + b.right.z * 0.24 - b.up.z * 0.22;
-      beams.add(sx, sy, sz, out.point.x, out.point.y, out.point.z, oc ? 0xffcf4a : w.tracer, pellets > 1 ? 0.09 : 0.075, pellets > 1 ? 0.008 : 0.015, pellets > 1 ? 0.8 : 1.15);
-      if (out.enemy) {
-        anyHit = true;
-        if (oc) out.enemy.scorched = true;
-        const fall = w.id === 'scattergun' ? clamp(1 - Math.max(0, out.t - 14) / 32 * 0.65, 0.35, 1) : 1;
-        damage_enemy(out.enemy, w.dmg * fall, dir.x, dir.z, 'bullet');
-        particles.burst(out.point.x, out.point.y, out.point.z, 3, { speed: 3.4, life: 0.3, up: 0.5, cols: [[0.85, 0.08, 0.04], [0.55, 0.03, 0.02]] });
-      } else if (out.propKind === 'barrel') {
-        damage_barrel(out.prop, w.dmg * (w.id === 'scattergun' ? 1 : 1.4));
-        particles.burst(out.point.x, out.point.y, out.point.z, 3, { speed: 3.2, life: 0.26, up: 0.8, cols: [[1, 0.75, 0.3], [1, 0.4, 0.15]] });
-      } else if (out.propKind === 'vent') {
-        damage_vent(out.prop, w.dmg);
-        particles.burst(out.point.x, out.point.y, out.point.z, 3, { speed: 3.2, life: 0.3, up: 0.7, cols: [[0.9, 0.14, 0.14], [1, 0.5, 0.3]] });
-      } else {
-        particles.burst(out.point.x - dir.x * 0.08, out.point.y, out.point.z - dir.z * 0.08, 2, { speed: 2.2, life: 0.24, up: 0.4, gravity: 7, cols: [[1, 0.8, 0.45], [0.9, 0.55, 0.22]] });
+      let ox = origin.x, oy = origin.y, oz = origin.z;
+      let rangeLeft = w.range || 75;
+      let bx = sx, by = sy, bz = sz;
+      for (let pass = 0; pass <= pierce; pass++) {
+        const out = cast_hitscan({ x: ox, y: oy, z: oz }, dir, rangeLeft);
+        beams.add(bx, by, bz, out.point.x, out.point.y, out.point.z, oc ? 0xffcf4a : w.tracer, pellets > 1 ? 0.09 : 0.075, pellets > 1 ? 0.008 : 0.015, pellets > 1 ? 0.8 : 1.15);
+        if (out.enemy) {
+          anyHit = true;
+          if (oc) out.enemy.scorched = true;
+          const fall = w.id === 'scattergun' ? clamp(1 - Math.max(0, out.t - 14) / 32 * 0.65, 0.35, 1) : 1;
+          damage_enemy(out.enemy, w.dmg * dmg_mul * fall, dir.x, dir.z, 'bullet');
+          particles.burst(out.point.x, out.point.y, out.point.z, 3, { speed: 3.4, life: 0.3, up: 0.5, cols: [[0.85, 0.08, 0.04], [0.55, 0.03, 0.02]] });
+          if (pass < pierce) {
+            // SWARM: the round punches through and keeps going
+            const adv = out.t + 0.45;
+            ox += dir.x * adv; oy += dir.y * adv; oz += dir.z * adv;
+            rangeLeft -= adv;
+            bx = out.point.x; by = out.point.y; bz = out.point.z;
+            if (rangeLeft <= 1) break;
+            continue;
+          }
+        } else if (out.propKind === 'barrel') {
+          damage_barrel(out.prop, w.dmg * dmg_mul * (w.id === 'scattergun' ? 1 : 1.4));
+          particles.burst(out.point.x, out.point.y, out.point.z, 3, { speed: 3.2, life: 0.26, up: 0.8, cols: [[1, 0.75, 0.3], [1, 0.4, 0.15]] });
+          vfx.sparks(out.point.x, out.point.y, out.point.z, -dir.x, 0.3, -dir.z, [1, 0.75, 0.35], 5);
+        } else if (out.propKind === 'vent') {
+          damage_vent(out.prop, w.dmg * dmg_mul);
+          particles.burst(out.point.x, out.point.y, out.point.z, 3, { speed: 3.2, life: 0.3, up: 0.7, cols: [[0.9, 0.14, 0.14], [1, 0.5, 0.3]] });
+        } else {
+          particles.burst(out.point.x - dir.x * 0.08, out.point.y, out.point.z - dir.z * 0.08, 2, { speed: 2.2, life: 0.24, up: 0.4, gravity: 7, cols: [[1, 0.8, 0.45], [0.9, 0.55, 0.22]] });
+          vfx.sparks(out.point.x, out.point.y, out.point.z, -dir.x, 0.25 - dir.y, -dir.z, [1, 0.82, 0.5], pellets > 1 ? 2 : 4);
+          if (Math.random() < 0.3) vfx.puff(out.point.x, out.point.y, out.point.z, 1, { speed: 0.6, life: 0.45, size: 0.25, size1: 0.8, up: 0.25, cols: [[0.5, 0.46, 0.42]], alpha: 0.35 });
+        }
+        break;
       }
     }
     if (anyHit) { G.lv.hits++; hit_marker(); }
@@ -2210,12 +2411,16 @@ function do_dash() {
   if (l < 0.1) { dx = -sy; dz = -cy; } else { dx /= l; dz /= l; }
   P.dashX = dx; P.dashZ = dz; P.dashT = PLAYER.dashTime;
   P.dashCharge--; P.invulnT = Math.max(P.invulnT, PLAYER.dashTime + 0.02);
-  if (P.dashCharge === PLAYER.dashCharges - 1) P.dashRecharge = 0;
+  if (P.dashCharge === dash_max() - 1) P.dashRecharge = 0;
   P.vx = dx * PLAYER.dashSpeed; P.vz = dz * PLAYER.dashSpeed;
   G.fovKick = 8;
   audio.play('dash', 0.72, rand(0.96, 1.06));
   G.shake = Math.max(G.shake, 0.12);
   particles.burst(P.x, P.y + 0.2, P.z, 8, { speed: 2.6, life: 0.28, up: 1.2, gravity: 2, cols: [[1, 0.5, 0.2], [0.75, 0.65, 0.55]] });
+  // dash trail: ring + kick-up dust + ember streak behind the burst
+  vfx.ring(P.x, P.z, 0.3, 2.3, 0.26, 0xffa050);
+  vfx.puff(P.x - dx * 0.4, 0.25, P.z - dz * 0.4, 4, { speed: 1.4, life: 0.55, size: 0.5, size1: 1.6, up: 0.5, cols: [[0.4, 0.35, 0.32], [0.28, 0.24, 0.22]], alpha: 0.4 });
+  vfx.burst(P.x, P.y + 0.6, P.z, 12, { speed: 3.6, life: 0.34, up: 0.6, gravity: 2, drag: 2.4, cols: [[1, 0.6, 0.25], [1, 0.85, 0.5], [1, 0.35, 0.12]], size: 0.2, size1: 0.03, dir: { x: -dx, y: 0.15, z: -dz }, dirSpread: 0.4 });
 }
 
 function select_primary(id) {
@@ -2241,20 +2446,22 @@ function cycle_secondary(dir) {
 }
 
 // ------------------------------------------------------------------ RIP: execute the wounded, shove the rest
+function rip_range() { return RIP.range + (has_pact('butcher') ? 1.4 : 0); }
 function find_rip_target() {
   const P = G.player;
   if (!G.world) return null;
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
   let best = null, bestScore = -1;
+  const rng = rip_range();
   for (const e of G.enemies) {
     if (!e.alive) continue;
     const dx = e.x - P.x, dz = e.z - P.z;
     const d = Math.hypot(dx, dz);
-    if (d > RIP.range + e.radius) continue;
+    if (d > rng + e.radius) continue;
     const h = d || 0.001;
     const dot = (dx * fx + dz * fz) / h;
     if (dot < Math.cos(RIP.cone) && d > e.radius + 0.85) continue; // point-blank always snaps
-    const score = 1 - d / (RIP.range + 2);
+    const score = 1 - d / (rng + 2);
     if (score > bestScore) { bestScore = score; best = e; }
   }
   return best;
@@ -2274,27 +2481,31 @@ function try_rip() {
   const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz) || 0.01;
   const nx = dx / d, nz = dz / d;
   // lunge into striking distance
-  const lunge = clamp(d - (e.radius + 0.55), 0, RIP.lunge);
+  const lunge = clamp(d - (e.radius + 0.55), 0, RIP.lunge + (has_pact('butcher') ? 1.4 : 0));
   if (lunge > 0.05) {
     const [tx, tz] = W.resolve_circle(P.x + nx * lunge, P.z + nz * lunge, PLAYER.radius);
     P.x = tx; P.z = tz;
   }
   P.vx = 0; P.vz = 0;
-  G.ripCd = RIP.cd;
+  G.ripCd = RIP.cd * (has_pact('butcher') ? 0.65 : 1);
   P.invulnT = Math.max(P.invulnT, 0.22);
   const frac = EMBER_RIP[e.type] || 0.3;
   const gy = e.height * 0.55;
 
   if (e.hp <= frac * e.maxHp) {
     // ---- EXECUTE
-    const heal = e.type === 'brute' ? 18 : e.type === 'tyrant' ? 24 : 10;
+    const heal = Math.round((e.type === 'brute' ? 18 : e.type === 'tyrant' ? 24 : 10) * (has_pact('butcher') ? 1.5 : 1));
     P.hp = Math.min(PLAYER.maxHp, P.hp + heal);
     P.invulnT = Math.max(P.invulnT, 0.3);
-    P.dashCharge = PLAYER.dashCharges; P.dashRecharge = 0;
+    P.dashCharge = dash_max(); P.dashRecharge = 0;
     G.lv.rip++;
     audio.play('rip', 1.0, rand(0.95, 1.06));
     G.shake = Math.max(G.shake, 0.38);
     particles.burst(e.x, gy, e.z, 28, { speed: 8.5, life: 0.55, up: 2.2, gravity: 5, cols: [[0.95, 0.1, 0.04], [0.6, 0.03, 0.02], [1, 0.55, 0.18], [1, 0.85, 0.5]] });
+    vfx.blood(e.x, gy, e.z, nx, nz, 30);
+    vfx.debris(e.x, gy, e.z, 12, [[0.55, 0.05, 0.04], [0.3, 0.02, 0.02], [0.8, 0.2, 0.1]], 8.5, { life: 1.0, size: 0.15 });
+    vfx.flash(e.x, gy, e.z, 5.5, 0xfff0c0, 0.16);
+    vfx.ring(e.x, e.z, 0.4, 3.6, 0.32, 0xffd070);
     beams.add(P.x - nx * 0.3, P.y + 1.5, P.z - nz * 0.3, e.x, gy, e.z, 0xffe6a8, 0.1, 0.07, 1.6);
     kill_enemy(e, -nx, -nz, { type: 'rip' });
     const cx = window.innerWidth / 2, cy = window.innerHeight * 0.30;
@@ -2319,6 +2530,9 @@ function try_rip() {
     if (e.chargeT > 0) e.chargeT = 0;
     audio.play('rip_shove', 0.85, e.type === 'tyrant' ? 0.6 : e.def.pitch * 0.8);
     particles.burst(e.x - nx * 0.3, gy, e.z - nz * 0.3, 10, { speed: 5, life: 0.3, up: 1.2, cols: [[1, 0.7, 0.3], [0.8, 0.2, 0.06]] });
+    vfx.sparks(e.x, gy, e.z, -nx, 0.4, -nz, [1, 0.8, 0.45], 9);
+    vfx.blood(e.x, gy, e.z, nx, nz, 8);
+    vfx.ring(e.x, e.z, 0.3, 2.0, 0.22, 0xffb060);
     G.shake = Math.max(G.shake, 0.16);
     if (e.type === 'tyrant') audio.play('enemy_pain', 0.3, 0.5);
     if (e.hp <= 0) kill_enemy(e, nx, nz, { type: 'rip_shove' });
@@ -2330,11 +2544,11 @@ function try_rip() {
 function update_player(dt) {
   const P = G.player, W = G.world;
   // dash charges: two pips, recharge independently while one is spent
-  if (P.dashCharge < PLAYER.dashCharges) {
+  if (P.dashCharge < dash_max()) {
     P.dashRecharge += dt;
-    if (P.dashRecharge >= PLAYER.dashRecharge) {
+    if (P.dashRecharge >= dash_recharge_time()) {
       P.dashCharge++; P.dashRecharge = 0;
-      if (P.dashCharge < PLAYER.dashCharges) audio.play('dash_ready', 0.3, 1);
+      if (P.dashCharge < dash_max()) audio.play('dash_ready', 0.3, 1);
     }
   } else P.dashRecharge = 0;
   P.invulnT = Math.max(0, P.invulnT - dt);
@@ -2421,7 +2635,7 @@ function update_player(dt) {
   G.swayX *= Math.exp(-dt * 10); G.swayY *= Math.exp(-dt * 10);
   G.primBuf = Math.max(0, G.primBuf - dt); G.secBuf = Math.max(0, G.secBuf - dt);
 
-  const priHeld = mouseLeft, secHeld = mouseRight || keys.has('KeyF');
+  const priHeld = mouseLeft || G.pad.fire, secHeld = mouseRight || G.pad.sec || keys.has('KeyF');
   if (priHeld) {
     if (!G.primLatch) { G.primLatch = true; G.primBuf = 0.24; }
   } else G.primLatch = false;
@@ -2587,7 +2801,7 @@ function set_weapon_canvas(v) {
   if (!v) wctx.clearRect(0, 0, 720, 450);
 }
 function show_only(id) {
-  for (const k of ['menu', 'pause', 'clear', 'dead', 'victory']) dom[k].classList.toggle('hidden', k !== id);
+  for (const k of ['menu', 'pause', 'clear', 'dead', 'victory', 'pact']) dom[k].classList.toggle('hidden', k !== id);
 }
 function ensure_audio() { audio.init(); audio.resume(); }
 function update_lock_hint() {
@@ -2617,11 +2831,15 @@ function enter_title() {
   dom.lockhint.classList.add('hidden');
   dom.hurt.classList.remove('on'); dom.lavaflash.classList.remove('on'); dom.fade.classList.remove('on');
   dom.pauseSettings && dom.pauseSettings.classList.add('hidden');
+  if (dom.hallPanel) dom.hallPanel.classList.add('hidden');
   clear_feed();
+  // the title backdrop is always the live campaign sector 0 — real enemies, real lights
+  G.mode = 'campaign'; G.endless = null; G.pactOffer = null; G.pacts = []; G.rng = null;
   load_level(0);
   G.bossEnemy = null;
   audio.set_intensity(0);
-  sync_diff_ui();
+  sync_mode_ui();
+  render_hall();
   lastTs = 0;
 }
 
@@ -2657,25 +2875,336 @@ document.querySelectorAll('.diff-btn').forEach((b) => {
   b.addEventListener('click', () => { ensure_audio(); set_diff(b.dataset.diff); });
 });
 
+// ------------------------------------------------------------------ the gate never closes: modes, waves, pacts, daily
+const MODE_DESC = {
+  campaign: 'Seven sectors, a tithe to feed and a gate to break at the end of each. The full descent.',
+  endless: 'One arena. The gate never opens — waves keep coming, every 5th is <b>ASCENDANT</b> with a Tyrant and a <b>PACT</b> on the far side. No exit. Just the number.',
+  daily: 'The same seeded Endless run for every player, every day. Fixed to <b>SLAYER</b>. One score banked per day.',
+};
+function hall_best(mode) {
+  const list = load_hall()[mode];
+  if (!Array.isArray(list) || !list.length) return null;
+  return list[0];
+}
+function sync_daily_line() {
+  if (!dom.dailyLine) return;
+  const show = G.modePick === 'daily';
+  dom.dailyLine.classList.toggle('hidden', !show);
+  if (!show) return;
+  const seed = G.dailySeed;
+  const d = load_daily();
+  const rec = d[String(seed)];
+  const prev = d[String(prev_date_seed(seed))];
+  const streak = (rec && rec.streak) ? rec.streak : (prev && prev.done ? (prev.streak || 1) : 0);
+  const best = hall_best('daily');
+  dom.dailyLine.innerHTML = 'DAILY SEED ' + date_key(seed) + ' &nbsp;·&nbsp; <span class="streak">STREAK ' + streak + '</span>' +
+    (rec && rec.done ? ' &nbsp;·&nbsp; <span class="done">TODAY BANKED: ' + rec.score + ' (WAVE ' + rec.waves + ' · ' + rec.rank + ')</span>' : ' &nbsp;·&nbsp; TODAY NOT YET RUN') +
+    (best ? '<br>ALL-TIME DAILY BEST: ' + best.score + ' · WAVE ' + best.waves + ' · ' + best.rank : '');
+}
+function sync_mode_ui() {
+  document.querySelectorAll('.mode-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mode === G.modePick);
+    if (b.dataset.mode === 'daily') {
+      const rec = load_daily()[String(G.dailySeed)];
+      b.classList.toggle('today', !(rec && rec.done));
+    }
+  });
+  if (dom.modeDesc) dom.modeDesc.innerHTML = MODE_DESC[G.modePick] || MODE_DESC.campaign;
+  const daily = G.modePick === 'daily';
+  $('diff-pick').classList.toggle('hidden', daily);
+  const start = $('btn-start');
+  if (start) start.textContent = daily ? 'ENTER THE DAILY DESCENT' : G.modePick === 'endless' ? 'ENTER ENDLESS' : 'ENTER THE HELLGATE';
+  sync_daily_line();
+  if (daily) {
+    $('diff-desc').innerHTML = '<b>SLAYER:</b> the Daily Descent is fixed to Slayer for everyone.';
+    $('diff-best').textContent = '';
+  } else sync_diff_ui();
+}
+function set_mode(m) {
+  if (!MODE_DESC[m]) return;
+  G.modePick = m;
+  audio.play('menu_click', 0.5, 1);
+  sync_mode_ui();
+}
+document.querySelectorAll('.mode-btn').forEach((b) => {
+  b.addEventListener('click', () => { ensure_audio(); set_mode(b.dataset.mode); });
+});
+function render_hall() {
+  if (!dom.hallBody) return;
+  const h = load_hall();
+  const col = (label, key) => {
+    const list = Array.isArray(h[key]) ? h[key] : [];
+    return '<div class="hall-col"><h4>' + label + '</h4>' + (list.length ? list.map((e, i) =>
+      '<div class="hall-entry"><span><b>#' + (i + 1) + '</b> ' + String(e.score).padStart(6, '0') + '</span><span class="h-rank">' + (e.rank || '') + '</span><span class="h-sub">' +
+      (e.waves !== undefined ? 'W' + e.waves + ' · ' : '') + String(e.diff || '').toUpperCase() + (e.date ? ' · ' + e.date.slice(5) : '') + '</span></div>'
+    ).join('') : '<div class="hall-empty">No ashes yet.</div>') + '</div>';
+  };
+  dom.hallBody.innerHTML = '<div class="hall-cols">' + col('CAMPAIGN', 'campaign') + col('ENDLESS', 'endless') + col('DAILY', 'daily') + '</div>';
+}
+
+// ---- endless wave director
+function endless_spawn_point() {
+  const P = G.player, w = G.world;
+  const pts = w.enemy_spawns.map((s) => ({ x: s.x, z: s.z }));
+  for (let i = pts.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); const t = pts[i]; pts[i] = pts[j]; pts[j] = t; }
+  let fallback = null, bestD = -1;
+  for (const p of pts) {
+    const c = w.cell_of(p.x, p.z);
+    if (w.is_solid(c.cx, c.cz) || w.is_lava_cell(c.cx, c.cz)) continue;
+    const d = Math.hypot(p.x - P.x, p.z - P.z);
+    if (d >= ENDLESS.spawnMin - 3 && d <= ENDLESS.spawnMax + 8 && !w.los(P.x, P.z, p.x, p.z)) return p;
+    if (d > bestD) { bestD = d; fallback = p; }
+  }
+  if (fallback) return fallback;
+  for (let k = 0; k < 80; k++) {
+    const cx = 1 + Math.floor(R() * (w.w - 2)), cz = 1 + Math.floor(R() * (w.h - 2));
+    if (w.is_solid(cx, cz) || w.is_lava_cell(cx, cz)) continue;
+    const c = w.cell_center(cx, cz);
+    if (Math.hypot(c.x - P.x, c.z - P.z) > 7) return c;
+  }
+  return { x: P.x + 9, z: P.z + 9 };
+}
+function endless_comp(n) {
+  const list = [];
+  const asc = n % ENDLESS.ascendantEvery === 0;
+  const total = ENDLESS.count(n);
+  if (asc) {
+    list.push('tyrant');
+    for (let i = 0; i < 4; i++) list.push(i < 2 ? 'imp' : 'brute');
+    while (list.length < Math.max(total - 2, 7)) list.push(R() < 0.25 ? 'hound' : 'grunt');
+    return list;
+  }
+  for (let i = 0; i < total; i++) {
+    const r = R();
+    let t = 'grunt';
+    if (n >= 3 && r < 0.125) t = 'brute';
+    else if (n >= 2 && r < 0.125 + 0.25) t = 'hound';
+    else if (r < 0.125 + 0.25 + 0.2) t = 'imp';
+    list.push(t);
+  }
+  return list;
+}
+function drop_near_player(type) {
+  const P = G.player, w = G.world;
+  for (let k = 0; k < 24; k++) {
+    const a = R() * TAU, r = 2.2 + R() * 2.8;
+    const x = P.x + Math.cos(a) * r, z = P.z + Math.sin(a) * r;
+    const c = w.cell_of(x, z);
+    if (w.is_solid(c.cx, c.cz) || w.is_lava_cell(c.cx, c.cz)) continue;
+    const p = spawn_pickup(type, x, z);
+    if (p) { p.give = G.diff.give; return p; }
+  }
+  return spawn_pickup(type, P.x, P.z);
+}
+function begin_wave(n, banner = true) {
+  const E = G.endless; if (!E) return;
+  E.wave = n; E.waveKills = 0; E.awaiting = false; E.breather = 0;
+  E.ascendant = n % ENDLESS.ascendantEvery === 0;
+  G.swUsed = false;
+  const comp = endless_comp(n);
+  E.waveTotal = comp.length;
+  const hpMul = Math.min(1 + 0.04 * (n - 1), ENDLESS.hpCap);
+  const speedMul = Math.min(1 + 0.012 * (n - 1), ENDLESS.speedCap);
+  const dmgMul = Math.min(1 + 0.018 * (n - 1), ENDLESS.dmgCap);
+  const eliteCh = clamp((G.diff.elite || 0) + 0.015 * (n - 1), 0, 0.55);
+  const spawn_list = comp.map((type) => ({ type, elite: false }));
+  if (eliteCh > 0) for (const s of spawn_list) if (s.type !== 'tyrant' && R() < eliteCh) s.elite = true;
+  if (n >= 6 && !spawn_list.some((s) => s.elite)) { const c0 = spawn_list.find((s) => s.type !== 'tyrant'); if (c0) c0.elite = true; }
+  for (const s of spawn_list) {
+    const p = endless_spawn_point();
+    const volatile = s.type === 'imp' && R() < (n >= 3 ? 0.2 : 0.12);
+    spawn_enemy(s.type, p.x, p.z, { elite: s.elite, volatile, hpMul, speedMul, dmgMul, wave: n, aware: n > 1, spawnT: 0.5 });
+    vfx.ring(p.x, p.z, 0.4, 2.6, 0.45, E.ascendant ? 0xff5040 : 0xffa040);
+    vfx.puff(p.x, 0.4, p.z, 4, { speed: 1.4, life: 0.8, size: 0.6, size1: 2.0, up: 0.8, alpha: 0.45 });
+  }
+  audio.play('howl', 0.7, E.ascendant ? 0.66 : 0.82);
+  if (banner) show_banner('WAVE ' + n, E.ascendant ? 'ASCENDANT' : 'THE GATE OPENS', E.ascendant ? 'A TYRANT WALKS — BREAK IT FOR A PACT' : comp.length + ' HOSTILES INBOUND');
+  say('WAVE ' + n + (E.ascendant ? ' — ASCENDANT' : '') + ' — ' + comp.length + ' HOSTILES', E.ascendant ? 'warn' : '', 3000);
+}
+function endless_wave_cleared() {
+  const E = G.endless, n = E.wave;
+  E.cleared = (E.cleared || 0) + 1;
+  E.awaiting = true;
+  const bonus = Math.round(40 * n * G.diff.score * (has_pact('greed') ? 1.35 : 1));
+  G.lv.score += bonus;
+  audio.play('tithe', 0.85, 1.18);
+  popup_screen('WAVE ' + n + ' CLEARED +' + bonus, 'gold', window.innerWidth / 2, window.innerHeight * 0.3, 1.5, 34);
+  say('WAVE ' + n + ' CLEARED +' + bonus, 'good', 3000);
+  // mid-run personal best toast
+  if (!E.bestToast && G.bestPrev && G.lv.score > G.bestPrev.score) {
+    E.bestToast = true;
+    say('NEW PERSONAL BEST — ' + G.lv.score + ' PASSED ' + G.bestPrev.score, 'good', 4200);
+    popup_screen('NEW PERSONAL BEST', 'gold', window.innerWidth / 2, window.innerHeight * 0.22, 1.7, 30);
+  }
+  drop_near_player('ammo');
+  if (n % 4 === 0) { drop_near_player('armor'); drop_near_player('medkit_big'); }
+  if (n === 2 && !G.weapons.owned.scattergun) drop_near_player('scattergun');
+  if (n === 4 && !G.weapons.owned.vulcan) drop_near_player('vulcan');
+  if (n === 6 && !G.weapons.owned.nova) drop_near_player('nova');
+  if (E.ascendant) { E.awaiting = false; offer_pact(); return; }
+  E.breather = ENDLESS.waveDelay;
+}
+function update_endless(dt) {
+  const E = G.endless; if (!E || G.state !== 'playing') return;
+  if (E.wave === 0) { E.breather -= dt; if (E.breather <= 0.05) begin_wave(1); return; }
+  if (E.awaiting) {
+    if (E.breather > 0) { E.breather -= dt; if (E.breather <= 0) begin_wave(E.wave + 1); }
+    return;
+  }
+  if (E.waveKills >= E.waveTotal && !G.enemies.some((e) => e.alive)) endless_wave_cleared();
+}
+// ---- pacts
+function offer_pact() {
+  const pool = PACTS.filter((p) => !G.pacts.includes(p.id));
+  const picks = [];
+  while (picks.length < 3 && pool.length) picks.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
+  if (!picks.length) { const E = G.endless; if (E) { E.awaiting = true; E.breather = ENDLESS.waveDelay; } return; }
+  G.pactOffer = picks;
+  G.state = 'pact';
+  mouseLeft = false; mouseRight = false; keys.clear();
+  if (document.pointerLockElement) document.exitPointerLock();
+  audio.set_intensity(0.35);
+  dom.pactCards.innerHTML = picks.map((p, i) =>
+    '<button class="pact-card" data-i="' + i + '"><span class="pc-key">' + (i + 1) + '</span><span class="pc-name">' + p.name + '</span><span class="pc-text">' + p.text + '</span>' +
+    (p.risk ? '<span class="pc-risk">RISK ATTACHED</span>' : '<span class="pc-risk" style="color:#9df0b4">CLEAN BOON</span>') + '</button>'
+  ).join('');
+  dom.pactCards.querySelectorAll('.pact-card').forEach((el) => el.addEventListener('click', () => choose_pact(+el.dataset.i)));
+  dom.hud.classList.add('hidden');
+  show_only('pact');
+  set_weapon_canvas(false);
+  update_lock_hint();
+}
+function choose_pact(i) {
+  if (G.state !== 'pact') return;
+  const p = G.pactOffer && G.pactOffer[i];
+  if (!p) return;
+  ensure_audio();
+  G.pacts.push(p.id);
+  G.pactOffer = null;
+  audio.play('overcharge', 0.85, 0.9);
+  if (p.id === 'triple_step') { G.player.dashCharge = dash_max(); G.player.dashRecharge = 0; }
+  G.state = 'playing';
+  show_only(null); dom.hud.classList.remove('hidden'); set_weapon_canvas(true);
+  audio.set_intensity(1);
+  const E = G.endless; if (E) { E.awaiting = true; E.breather = ENDLESS.waveDelay; }
+  say('PACT: ' + p.name + ' — ' + p.text, 'good', 4600);
+  popup_screen(p.name, 'gold', window.innerWidth / 2, window.innerHeight * 0.3, 1.5, 36);
+  lastTs = 0; request_lock(); update_lock_hint();
+}
+// ---- run results
+function record_run() {
+  if (G.runRecorded) return;
+  const E = G.endless;
+  if (!E) return;
+  G.runRecorded = true;
+  const mode = G.mode === 'daily' ? 'daily' : 'endless';
+  const waves = E.cleared || 0;
+  const rank = endless_rank(waves);
+  const score = G.lv.score;
+  const entry = { score, waves, rank, diff: G.diffKey, date: new Date().toISOString().slice(0, 10) };
+  hall_add(mode, entry);
+  G.lastRun = entry;
+  if (mode === 'daily') {
+    const d = load_daily();
+    const seed = E.seed || G.dailySeed;
+    const key = String(seed);
+    if (!d[key] || !d[key].done) {
+      const prev = d[String(prev_date_seed(seed))];
+      d[key] = { done: true, score, waves, rank, streak: (prev && prev.done ? (prev.streak || 1) : 0) + 1 };
+      save_daily(d);
+    }
+  }
+}
+function share_line() {
+  const E = G.endless; if (!E) return '';
+  const dateKey = date_key(E.seed || G.dailySeed);
+  const waves = E.cleared || 0;
+  return 'HELLGATE ' + (G.mode === 'daily' ? 'DAILY ' : 'ENDLESS ') + dateKey + ' · Wave ' + waves + ' · ' + G.lv.score + ' pts · ' + endless_rank(waves) + ' · seed ' + (E.seed || G.dailySeed);
+}
+function copy_result() {
+  const text = share_line();
+  if (!text) return;
+  const done = () => { say('RESULT COPIED', 'good', 2000); if (dom.btnCopy) dom.btnCopy.textContent = 'COPIED'; };
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(done, () => fallback_copy(text, done)); return; }
+  } catch (e) { /* fall through */ }
+  fallback_copy(text, done);
+}
+function fallback_copy(text, done) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+    done();
+  } catch (e) { say(text, '', 5000); }
+}
+function defy_gate() {
+  const E = G.endless;
+  if (!E || E.defyUsed || G.state !== 'dead') return;
+  ensure_audio();
+  E.defyUsed = true;
+  const keep = { score: Math.floor(G.lv.score * 0.5), kills: G.lv.kills, time: G.lv.time, shots: G.lv.shots, hits: G.lv.hits, damage: G.lv.damage, rip: G.lv.rip, bestChain: Math.max(G.lv.bestChain, G.chainBest || 0) };
+  G.state = 'playing';
+  load_level(0);
+  // load_level resets sector stats — restore the survived-run totals, half score
+  G.lv.score = keep.score; G.lv.kills = keep.kills; G.lv.time = keep.time; G.lv.shots = keep.shots; G.lv.hits = keep.hits; G.lv.damage = keep.damage; G.lv.rip = keep.rip; G.lv.bestChain = keep.bestChain;
+  const P = G.player; P.hp = PLAYER.maxHp; P.armor = 0; P.dashCharge = dash_max(); P.invulnT = 2.0; P.graceT = 2.0;
+  E.waveKills = 0; E.awaiting = false; E.breather = 0;
+  show_only(null); dom.hud.classList.remove('hidden'); set_weapon_canvas(true);
+  dom.hurt.classList.remove('on'); dom.lavaflash.classList.remove('on'); dom.fade.classList.remove('on');
+  audio.set_intensity(1); audio.set_track(G.level.music);
+  begin_wave(E.wave, false);
+  show_banner('DEFIED THE GATE', 'HALF SCORE PAID', 'WAVE ' + E.wave + ' RESTARTS');
+  say('DEFIED THE GATE — HALF SCORE PAID, WAVE ' + E.wave + ' RESTARTS, 2s WARD', 'warn', 4200);
+  lastTs = 0; request_lock(); update_lock_hint();
+}
+
 function start_run() {
   ensure_audio();
+  const mode = G.modePick || 'campaign';
+  G.mode = mode;
+  G.pacts = []; G.pactOffer = null; G.endless = null; G.daily = null; G.runRecorded = false; G.lastRun = null;
+  G.swUsed = false; G.leechBudget = 0;
+  G.diffKey = mode === 'daily' ? 'slayer' : (DIFFS[G.diffKey] ? G.diffKey : 'slayer');
   G.diff = DIFFS[G.diffKey] || DIFFS.slayer;
+  G.rng = null; G.seed = 0;
+  if (mode === 'daily') {
+    G.seed = G.dailySeed || date_seed();
+    G.rng = mulberry32(G.seed >>> 0);
+    G.daily = { seed: G.seed, key: date_key(G.seed) };
+  } else if (mode === 'endless') {
+    const ps = QS.get('seed');
+    G.seed = ps ? hash_str(ps) : ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0);
+    G.rng = mulberry32(G.seed >>> 0);
+  }
   G.run = { kills: 0, total: 0, time: 0, deaths: 0, shots: 0, hits: 0, score: 0, rip: 0, bestChain: 0 };
-  const P = G.player; P.hp = PLAYER.maxHp; P.armor = 0; P.graceT = 2.0;
+  const P = G.player; P.hp = PLAYER.maxHp; P.armor = 0; P.graceT = 2.0; P.dashCharge = PLAYER.dashCharges; P.dashRecharge = 0;
   G.weapons = { owned: { ripper: true, scattergun: false, vulcan: false, thumper: true, nova: false }, primary: 'ripper', secondary: 'thumper' };
   G.ammo = { bullets: 90, shells: 0, rockets: 8, cells: 0 };
   G.state = 'playing';
   clear_feed(); show_only(null); dom.hud.classList.remove('hidden');
   dom.hurt.classList.remove('on'); dom.lavaflash.classList.remove('on'); dom.fade.classList.remove('on');
-  load_level(0); save_snapshot();
+  load_level(0);
+  if (mode === 'campaign') save_snapshot();
   set_weapon_canvas(true);
   audio.set_intensity(1); audio.set_track(G.level.music);
-  show_banner(G.level.code, G.level.name, G.level.intro);
-  say(G.level.code + ' — ' + G.level.name, '', 5000);
-  say('HUNT TITHE — FILL THE BAR TO OPEN THE GATE. V RIPS THE WOUNDED. STALL AND HELL SURGES.', 'warn', 7000);
-  say('LMB primary · RMB / F secondary · 1–3 swap · SHIFT dash · V RIP', '', 6500);
+  if (mode === 'campaign') {
+    show_banner(G.level.code, G.level.name, G.level.intro);
+    say(G.level.code + ' — ' + G.level.name, '', 5000);
+    say('HUNT TITHE — FILL THE BAR TO OPEN THE GATE. V RIPS THE WOUNDED. STALL AND HELL SURGES.', 'warn', 7000);
+    say('LMB primary · RMB / F secondary · 1–3 swap · SHIFT dash · V RIP', '', 6500);
+  } else {
+    G.endless = { wave: 0, waveKills: 0, waveTotal: 0, cleared: 0, breather: mode === 'daily' ? 1.4 : 0.9, awaiting: true, ascendant: false, defyUsed: false, bestToast: false, seed: G.seed };
+    G.bestPrev = hall_best(mode === 'daily' ? 'daily' : 'endless');
+    show_banner(mode === 'daily' ? 'DAILY DESCENT' : 'ENDLESS', mode === 'daily' ? date_key(G.seed) : 'THE GATE NEVER CLOSES', mode === 'daily' ? 'SLAYER · SEEDED · ONE SCORE' : 'WAVES · PACTS · NO EXIT');
+    say(mode === 'daily' ? 'DAILY DESCENT ' + date_key(G.seed) + ' — seed ' + G.seed + ' — SLAYER' : 'ENDLESS — seed ' + G.seed, '', 5000);
+    say('WAVES KEEP COMING. EVERY 5TH IS ASCENDANT: BREAK IT FOR A PACT. V RIPS THE WOUNDED.', 'warn', 6500);
+    if (mode === 'endless') say('SEED ' + G.seed + ' — share it with ?seed= to race the same waves', '', 5200);
+  }
+  selCacheReset();
   lastTs = 0; request_lock(); update_lock_hint();
 }
+function selCacheReset() { secCache.tithe = -1; secCache.need = -1; secCache.tithePct = -1; secCache.open = null; secCache.waveMode = undefined; }
 
 function pause_game() {
   if (G.state !== 'playing') return;
@@ -2719,6 +3248,8 @@ function restart_level_flow(msg, banner = true) {
 
 function die() {
   if (G.state !== 'playing') return;
+  // a Daily Descent banks the moment it ends — one score per day, no defy, no retry of the same seed
+  if (G.endless && G.mode === 'daily') record_run();
   G.state = 'dying'; G.deathT = 0.95; G.deathK = 0;
   G.run.deaths++;
   G.chain = 0; G.chainT = 0; G.chainTier = 0; G.overcharge = 0; G.hitstop = 0; G.slowmo = 0; G.ripCd = 0;
@@ -2731,7 +3262,50 @@ function die() {
 
 function show_dead() {
   G.state = 'dead'; G.deathK = 1;
-  $('dead-sub').textContent = pick(DEATH_LINES);
+  if (dom.deadSub) dom.deadSub.textContent = pick(DEATH_LINES);
+  const E = G.endless;
+  const show = (el, on) => { if (el) el.classList.toggle('hidden', !on); };
+  if (E) {
+    const waves = E.cleared || 0;
+    const rank = endless_rank(waves);
+    const daily = G.mode === 'daily';
+    if (dom.deadKicker) dom.deadKicker.textContent = daily ? 'DAILY DESCENT · ' + date_key(E.seed) : 'ENDLESS · SEED ' + E.seed;
+    if (dom.deadRank) { dom.deadRank.className = 'rank-badge r-' + rank.toLowerCase(); dom.deadRank.innerHTML = rank + '<small>' + waves + ' WAVE' + (waves === 1 ? '' : 'S') + ' CLEARED · ' + G.diff.label + '</small>'; }
+    show(dom.deadRank, true);
+    if (dom.deadStats) {
+      dom.deadStats.innerHTML = stat_cards([
+        ['SCORE', String(G.lv.score), '#ffd36a'],
+        ['WAVES CLEARED', String(waves)],
+        ['FAILED ON', 'WAVE ' + Math.max(1, E.wave)],
+        ['BEST CHAIN', '×' + Math.max(G.lv.bestChain, G.chainBest || 0)],
+        ['DEMONS SLAIN', String(G.lv.kills)],
+        ['RIP KILLS', String(G.lv.rip)],
+        ['TIME', fmt_time(G.lv.time)],
+        ['PACTS', G.pacts.length ? String(G.pacts.length) : '—'],
+      ]);
+    }
+    show(dom.deadStats, true);
+    const prevBest = G.bestPrev;
+    let info = '';
+    if (daily) {
+      info = 'DAILY ' + date_key(E.seed) + ' — ' + (G.lv.score) + ' pts · ' + share_line();
+    } else {
+      info = (prevBest ? (G.lv.score > prevBest.score ? 'NEW BEST — BEAT ' + prevBest.score : 'BEST ' + prevBest.score + ' · W' + prevBest.waves) : 'FIRST ENDLESS RUN RECORDED');
+    }
+    if (dom.deadInfo) dom.deadInfo.textContent = info;
+    if (E.defyUsed || daily) record_run();
+    const canDefy = !E.defyUsed && !daily;
+    show(dom.btnDefy, canDefy);
+    show(dom.btnCopy, true);
+    if (dom.btnCopy) dom.btnCopy.textContent = 'COPY RESULT';
+    if (dom.btnRetry) dom.btnRetry.textContent = daily ? 'RUN IT AGAIN (UNRANKED)' : 'NEW RUN';
+    if (G.pactOfferBadges) G.pactOfferBadges = null;
+  } else {
+    if (dom.deadKicker) dom.deadKicker.textContent = 'VITALS FLATLINE';
+    show(dom.deadRank, false); show(dom.deadStats, false); show(dom.btnDefy, false); show(dom.btnCopy, false);
+    if (dom.deadInfo) dom.deadInfo.textContent = '';
+    if (dom.btnRetry) dom.btnRetry.textContent = 'RETRY SECTOR';
+  }
   show_only('dead'); dom.hud.classList.add('hidden');
   dom.lockhint.classList.add('hidden');
   dom.fade.classList.remove('on');
@@ -2816,6 +3390,7 @@ function show_victory() {
   const rank = rank_for(ratio);
   const prev = load_bests()[G.diffKey];
   const isBest = save_best(G.diffKey, G.run.score, rank);
+  hall_add('campaign', { score: G.run.score, rank, diff: G.diffKey, date: new Date().toISOString().slice(0, 10) });
   let unlocked = false;
   if (G.diffKey !== 'nightmare' && !nightmare_unlocked()) {
     try { localStorage.setItem('hellgate_nightmare', '1'); unlocked = true; } catch (e) { /* ignore */ }
@@ -2883,6 +3458,8 @@ function update(dt) {
     G.lv.time += dt; G.levelTime += dt;
     update_flow(dt);
     update_sector(dt);
+    update_endless(dt);
+    if (has_pact('leech')) G.leechBudget = Math.min(3, (G.leechBudget || 0) + dt * 3); else G.leechBudget = 0;
     update_player(dt);
     if (G.state === 'playing') {
       update_props(dt);
@@ -2931,6 +3508,7 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  vfx.set_viewport(window.innerHeight, camera.fov);
 });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -2975,6 +3553,21 @@ window.addEventListener('keydown', (e) => {
   if (code === 'Escape') {
     if (G.state === 'playing') { e.preventDefault(); pause_game(); }
     else if (G.state === 'paused') { e.preventDefault(); resume_game(); }
+    return;
+  }
+  // anytime keys: Enter plays from the title, restarts on death, descends on clear
+  if (code === 'Enter' || code === 'NumpadEnter') {
+    if (G.state === 'title') { e.preventDefault(); ensure_audio(); start_run(); return; }
+    if (G.state === 'dead') { e.preventDefault(); retry_flow(); return; }
+    if (G.state === 'clear') { e.preventDefault(); next_level(); return; }
+    if (G.state === 'victory') { e.preventDefault(); start_run(); return; }
+    if (G.state === 'pact') { e.preventDefault(); return; }
+  }
+  if (G.state === 'dead' && code === 'KeyR') { e.preventDefault(); retry_flow(); return; }
+  if (G.state === 'pact') {
+    if (code === 'Digit1' || code === 'Numpad1') choose_pact(0);
+    else if (code === 'Digit2' || code === 'Numpad2') choose_pact(1);
+    else if (code === 'Digit3' || code === 'Numpad3') choose_pact(2);
     return;
   }
   if (code === 'KeyM') {
@@ -3069,17 +3662,98 @@ function on_button(id, fn, lock = false) {
     el.blur();
   });
 }
+function retry_flow() {
+  if (G.endless) {
+    ensure_audio();
+    record_run();
+    start_run();
+  } else restart_level_flow('BACK ON YOUR FEET — ' + G.lv.total + ' HOSTILES AHEAD', false);
+}
 on_button('btn-start', () => start_run(), true);
+on_button('btn-hall', () => { render_hall(); dom.hallPanel.classList.toggle('hidden'); });
+on_button('btn-hall-wipe', () => { save_hall({}); render_hall(); });
+on_button('btn-defy', () => defy_gate(), true);
+on_button('btn-copy', () => copy_result());
 on_button('btn-controls', () => $('menu-controls').classList.toggle('hidden'));
 on_button('btn-resume', () => resume_game(), true);
-on_button('btn-restart', () => restart_level_flow('SECTOR RESTARTED — ' + G.lv.total + ' HOSTILES AHEAD'));
+on_button('btn-restart', () => {
+  if (G.endless) retry_flow();
+  else restart_level_flow('SECTOR RESTARTED — ' + G.lv.total + ' HOSTILES AHEAD');
+});
 on_button('btn-pause-settings', () => $('pause-settings').classList.toggle('hidden'));
 on_button('btn-quit', () => enter_title());
 on_button('btn-descend', () => next_level(), true);
-on_button('btn-retry', () => restart_level_flow('BACK ON YOUR FEET — ' + G.lv.total + ' HOSTILES AHEAD', false), true);
-on_button('btn-dead-quit', () => enter_title());
+on_button('btn-retry', () => retry_flow(), true);
+on_button('btn-dead-quit', () => { record_run(); enter_title(); });
 on_button('btn-again', () => start_run(), true);
 on_button('btn-victory-title', () => enter_title());
+
+// ------------------------------------------------------------------ gamepad (polled every frame)
+function poll_gamepad(rdt) {
+  const pad = G.pad;
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  let gp = null;
+  for (const p of pads) if (p && p.connected && p.buttons && p.buttons.length >= 10) { gp = p; break; }
+  if (!gp) { pad.active = false; pad.fire = false; pad.sec = false; return; }
+  pad.active = true;
+  const prev = pad.prev;
+  const old = Object.assign({}, prev);
+  const btn = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.4));
+  const edge = (i) => btn(i) && !old[i];
+  const dz = (v) => (Math.abs(v) < 0.18 ? 0 : v);
+  const ax = [dz(gp.axes[0] || 0), dz(gp.axes[1] || 0), dz(gp.axes[2] || 0), dz(gp.axes[3] || 0)];
+  for (let i = 0; i < gp.buttons.length; i++) prev[i] = btn(i);
+  pad.fire = btn(7);
+  pad.sec = btn(6);
+  if (G.state === 'title') {
+    if (edge(9) || edge(0)) { ensure_audio(); start_run(); }
+    return;
+  }
+  if (G.state === 'dead') {
+    if (edge(0) || edge(9)) retry_flow();
+    return;
+  }
+  if (G.state === 'victory') {
+    if (edge(0) || edge(9)) start_run();
+    return;
+  }
+  if (G.state === 'clear') {
+    if (edge(0) || edge(9)) next_level();
+    return;
+  }
+  if (G.state === 'pact') {
+    if (edge(0)) choose_pact(0);
+    else if (edge(2)) choose_pact(1);
+    else if (edge(3)) choose_pact(2);
+    return;
+  }
+  if (G.state === 'paused') {
+    if (edge(9)) resume_game();
+    return;
+  }
+  if (G.state !== 'playing') return;
+  if (edge(9)) { pause_game(); return; }
+  const P = G.player;
+  const ls = 2.4 * G.settings.sens * rdt;
+  P.yaw -= ax[2] * ls * 1.15;
+  P.pitch = clamp(P.pitch - ax[3] * ls * 0.85, -1.28, 1.28);
+  // left stick emulates WASD through the same key set the movement code reads
+  const setk = (code, on) => { if (on) keys.add(code); else keys.delete(code); };
+  setk('KeyW', ax[1] < -0.3); setk('KeyS', ax[1] > 0.3);
+  setk('KeyD', ax[0] > 0.3); setk('KeyA', ax[0] < -0.3);
+  if (edge(0)) do_dash();
+  if (edge(2)) try_rip();
+  if (edge(3)) do_jump();
+  if (edge(4)) cycle_primary(-1);
+  if (edge(5)) cycle_primary(1);
+  if (edge(1)) cycle_secondary(1);
+}
+function cycle_primary(dir) {
+  const owned = PRIMARY_ORDER.filter((id) => G.weapons.owned[id]);
+  if (owned.length < 2) return;
+  const i = owned.indexOf(G.weapons.primary);
+  select_primary(owned[(i + dir + owned.length) % owned.length]);
+}
 
 // ------------------------------------------------------------------ main loop
 function frame(ts) {
@@ -3088,8 +3762,10 @@ function frame(ts) {
   if (lastTs) rdt = Math.min(0.05, Math.max(0.0001, (ts - lastTs) / 1000));
   lastTs = ts;
   G.rt += rdt;
+  if (rdt > 0) poll_gamepad(rdt);
   if (rdt > 0) {
     update_popups(rdt);
+    if (G.world) vfx.update(rdt, (G.state === 'playing' || G.state === 'title' || G.state === 'dying') ? { x: camera.position.x, z: camera.position.z, wallH: G.world.wallH } : null);
     // hitstop freezes the sim for a few frames; slowmo (RIP executions) runs it at 0.3x
     let dt = rdt;
     if (G.state === 'playing') {
@@ -3114,6 +3790,7 @@ window.__game = {
   spawn_pickup, spawn_explosion, explode_at, update_camera, pickup_apply, save_snapshot,
   try_rip, find_rip_target, add_tithe, spawn_enemy, spawn_barrel, spawn_vent, damage_barrel, kill_barrel, kill_vent, set_diff, sync_diff_ui,
   DIFFS, RIP, CHAIN_WINDOW, update_sector, update_props, update_lockdown, show_popups: update_popups,
+  ENDLESS, PACTS, set_mode, sync_mode_ui, begin_wave, update_endless, offer_pact, choose_pact, defy_gate, record_run, retry_flow, copy_result, hall_add, load_hall, load_daily, share_line, vfx, poll_gamepad,
   place_enemy(e, x, z) { e.x = x; e.z = z; if (e.glow) e.glow.position.set(x, e.glow.position.y, z); },
   set_mouse(l, r) { mouseLeft = !!l; mouseRight = !!r; },
   set_key(code, down) { if (down) keys.add(code); else keys.delete(code); },
@@ -3128,7 +3805,16 @@ window.__game = {
 };
 
 // ------------------------------------------------------------------ boot
+G.dailySeed = date_seed();
+{
+  const dq = QS.get('daily');
+  if (dq && /^\d{8}$/.test(dq)) G.dailySeed = parseInt(dq, 10);
+  const mq = QS.get('mode');
+  if (mq === 'endless' || mq === 'daily' || mq === 'campaign') G.modePick = mq;
+  if (dq) G.modePick = 'daily';
+}
 sync_settings_ui();
+sync_mode_ui();
 enter_title();
 requestAnimationFrame(frame);
 
