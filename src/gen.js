@@ -45,15 +45,15 @@ export const SECTOR_SPECS = [
   {
     rooms: 9, loops: 1, matB: 0.12,
     enemies: { e: 10, i: 3, b: 2, t: 0, h: 1, w: 1 },
-    weapons: ['S', 'V', 'L'],
-    pick: { '+': 1, m: 1, a: 3, A: 2, K: 1, s: 3, R: 0, C: 0 },
+    weapons: ['S', 'V', 'Y'],
+    pick: { '+': 1, m: 1, a: 3, A: 2, K: 1, s: 3, R: 1, C: 0, f: 1 },
     lava: 22, pillars: 1, barrels: 10, vents: 4,
   },
   {
     rooms: 9, loops: 2, matB: 0.12,
     enemies: { e: 12, i: 2, b: 2, t: 0, h: 2, w: 2 },
-    weapons: ['S', 'V', 'L'],
-    pick: { '+': 1, m: 2, a: 2, A: 3, K: 1, s: 1, R: 0, C: 1 },
+    weapons: ['V', 'W', 'L'],
+    pick: { '+': 1, m: 2, a: 2, A: 3, K: 1, s: 1, R: 0, C: 1, f: 1 },
     lava: 22, pillars: 2, barrels: 12, vents: 4,
   },
   {
@@ -66,22 +66,22 @@ export const SECTOR_SPECS = [
   {
     rooms: 9, loops: 2, matB: 0.14,
     enemies: { e: 8, i: 4, b: 2, t: 1, h: 3, w: 3 },
-    weapons: ['S', 'N', 'V'],
-    pick: { '+': 1, m: 3, a: 1, A: 1, K: 2, s: 1, R: 1, C: 1, u: 2 },
+    weapons: ['Y', 'N', 'V'],
+    pick: { '+': 1, m: 3, a: 1, A: 1, K: 2, s: 1, R: 1, C: 1, u: 2, f: 2 },
     lava: 14, pillars: 1, barrels: 7, vents: 5,
   },
   {
     rooms: 10, loops: 2, matB: 0.16,
     enemies: { e: 8, i: 3, b: 2, t: 2, h: 3, w: 3 },
-    weapons: ['J', 'N', 'L'],
-    pick: { '+': 1, m: 3, a: 1, A: 1, K: 2, s: 2, R: 1, C: 0, u: 2 },
+    weapons: ['J', 'W', 'L'],
+    pick: { '+': 1, m: 3, a: 1, A: 1, K: 2, s: 2, R: 1, C: 1, u: 2, f: 1, d: 1 },
     lava: 0, pillars: 3, barrels: 9, vents: 5,
   },
   {
     rooms: 10, loops: 2, matB: 0.18,
     enemies: { e: 4, i: 6, b: 2, t: 3, h: 4, w: 4 },
-    weapons: ['J', 'N'],
-    pick: { '+': 1, m: 4, a: 1, A: 1, K: 2, s: 1, R: 1, C: 1, u: 2 },
+    weapons: ['J', 'N', 'Y'],
+    pick: { '+': 1, m: 4, a: 1, A: 1, K: 2, s: 1, R: 1, C: 1, u: 2, f: 2, d: 1 },
     lava: 16, pillars: 2, barrels: 8, vents: 6,
   },
 ];
@@ -559,7 +559,7 @@ function try_generate(index, seed) {
   // They stay off the corridor cross so doorways are never blocked, and off anything that must sit on the floor.
   const ht = []; for (let z = 0; z < H; z++) ht.push(new Array(W).fill(0));
   {
-    const raisable = (x, z) => '.+maAKsRCuSVLJNeibhw'.includes(g[z][x]);
+    const raisable = (x, z) => '.+maAKsRCufdSVLJNYWeibhw'.includes(g[z][x]);
     const order = shuffle(rooms.map((_, i) => i).filter((i) => i !== si && i !== ei));
     let left = Math.ceil(order.length * 0.75), towers = index === 0 ? 1 : 3;
     for (const i of order) {
@@ -596,7 +596,7 @@ function try_generate(index, seed) {
     const tops = [], low = [];
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
       if (ht[z][x] >= 2 && g[z][x] === '.') tops.push({ x, z, h: ht[z][x] });
-      else if (!ht[z][x] && 'maRCSVLJN'.includes(g[z][x])) low.push({ x, z });
+      else if (!ht[z][x] && 'maRCfdSVLJNYW'.includes(g[z][x])) low.push({ x, z });
     }
     shuffle(tops).sort((a, b) => b.h - a.h); shuffle(low);
     tops.splice(3, 0, ...alcoves.filter((c) => g[c.z][c.x] === '.' && !ht[c.z][c.x]).slice(0, 2));

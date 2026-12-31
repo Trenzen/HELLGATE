@@ -15,6 +15,10 @@
 </p>
 
 <p align="center">
+  <img src="docs/screenshots/hive-matron.jpg" alt="The Hive Matron, a horned spider gatekeeper swollen with glowing eggs, in the Toxic Pit arena" width="49%">
+  <img src="docs/screenshots/toxic-murals.jpg" alt="A burning sigil, a demon face and candles painted into the walls of the Toxic Pit" width="49%">
+</p>
+<p align="center">
   <img src="docs/screenshots/bone-warden.jpg" alt="The Bone Warden lands and its shockwave rolls out across the Bone Cathedral" width="49%">
   <img src="docs/screenshots/high-ground.jpg" alt="Demons holding a raised balcony and tower in the Furnace Pits, Hellbouncer in hand" width="49%">
 </p>
@@ -73,7 +77,7 @@ Pick a mode (**CAMPAIGN**, **ENDLESS**, **DAILY**) and a difficulty, click **ENT
 
 ## 🔥 What is HELLGATE?
 
-HELLGATE is a love letter to 1993-era rip-and-tear shooters, rebuilt for the browser from scratch. Not a clone, not a wrapper — an original setting, original demons, original art direction, seven sectors, and a six-track metal soundtrack, all generated in the browser with WebGL and the Web Audio API.
+HELLGATE is a love letter to 1993-era rip-and-tear shooters, rebuilt for the browser from scratch. Not a clone, not a wrapper — an original setting, original demons, original art direction, seven sectors, and a twelve-song metal soundtrack, all generated in the browser with WebGL and the Web Audio API.
 
 - **Fast.** 11.6 m/s strafe-and-shoot movement, a two-charge demon-dash, instant weapon swaps, zero reloads, zero stamina bars. Demons sprint at you — kill fast or get swarmed.
 - **Dual-wield minded.** You always carry a **primary** (left mouse) and a **secondary** (right mouse). They have independent fire clocks, so you can weave bullets and rockets in the same breath.
@@ -88,23 +92,25 @@ HELLGATE is a love letter to 1993-era rip-and-tear shooters, rebuilt for the bro
 
 **Primary weapons**
 
-| # | Weapon | Role |
+| # | Weapon | What makes it itself |
 |---|---|---|
-| `1` | **Ripper** | Workhorse auto rifle. 15 dmg hitscan, 0.092 s cycle. |
-| `2` | **Scattergun** | 9-pellet blast, 11 dmg per pellet, range falloff. |
-| `3` | **Vulcan** | Spins up 0.34 s, then 9 dmg every 0.048 s. |
-| `4` | **Railgun** | 90 dmg slug through a whole line of demons. Double damage to the head. From sector 4. |
+| `1` | **Ripper** | Every hit tears. Nine in a row and the wound bursts. |
+| `2` | **Scattergun** | 12 pellets and a shove. Kills up close come apart. |
+| `3` | **Vulcan** | Spins up, runs hot, jams if you never let go. |
+| `4` | **Railgun** | Hold to charge. A full charge goes through walls. |
+| `5` | **Pyre** | A flamethrower. Sets demons and the floor alight. |
 
 </td>
 <td width="50%">
 
 **Secondary weapons**
 
-| Key | Weapon | Role |
+| Key | Weapon | What makes it itself |
 |---|---|---|
-| `Q` | **Thumper** | Rocket launcher, 115 dmg splash, 4.3 m blast radius. Can hurt you. |
-| `Q` | **Nova Lance** | Pinpoint 165 dmg piercing beam. Drills every demon in a line. |
-| `Q` | **Hellbouncer** | Grenades that bank off walls and ledges, 95 dmg, 1.6 s fuse or on contact. Shares rockets. From sector 5. |
+| `Q` | **Thumper** | Arcing shells that kick the ground. Can hurt you. |
+| `Q` | **Nova Lance** | A lance that leaves chained, exploding stars. |
+| `Q` | **Hellbouncer** | Gains power with every bounce. |
+| `Q` | **Sawmill** | Throws a saw blade that comes back. Catch it and the next one burns. |
 
 </td>
 </tr>
@@ -112,7 +118,19 @@ HELLGATE is a love letter to 1993-era rip-and-tear shooters, rebuilt for the bro
 
 ---
 
-## 🆕 v5 — gatekeepers, rolled guns, omens
+## 🆕 v6 — the Grimoire, new keepers, sins
+
+- **The Grimoire** (`B`, or the title, pause and death screens) — an illustrated book of every gun, trait, demon, keeper, risk, pact, pickup and rule, with your kill counts.
+- **Two new keepers** — the **Hive Matron** lays eggs you must burst; the **Iron Judge** hides behind a shield, hooks you in and drops guillotines. All five now have a rule of their own: tombs that mend the Warden, eyes that protect the Seraph, a burning floor under the Tyrant.
+- **Keepers scale** with the sector, the difficulty and the guns you carry. From sector 5 they have two aspects. After 80 seconds they lose their temper. Lose twice and the next fight starts with it wounded (not on Nightmare).
+- **Sins** — seven handicaps on the title screen that raise your score. One of them is **the Collector**, who cannot be killed.
+- **Altars, wagers, mimics** — bleed for a gun or for fury, bet on yourself for the next sector, stay after the gate opens for more loot, and do not trust every crate. Die and your remnant keeps what you dropped.
+- **Five difficulties**, each with its own rules (see below).
+- **Controller screen** — five layouts, full remapping, sensitivity per axis, deadzone, curve, trigger point, aim assist, vibration, Xbox or PlayStation prompts, and menus you can drive from the pad.
+- **The walls look back** — demon faces, hanged skeletons, maws, skull shelves and burning sigils in every sector's own colours, over bloodied floors. They glow with the drums.
+- **New score** — a song per sector and per keeper, with verses, breakdowns, choruses, a choir and bells. Keeper songs climb a step with every phase.
+
+## v5 — gatekeepers, rolled guns, omens
 
 ### Every sector ends in a boss fight
 
@@ -122,7 +140,7 @@ HELLGATE is a love letter to 1993-era rip-and-tear shooters, rebuilt for the bro
 4. **Stand in the open gate** for a second to descend. Step out and it lets go, so you can loot first.
 
 - **Stagger** — damage fills the yellow bar under its health. When it is full the boss drops for 3 seconds and takes ×1.6 damage. RIP it then for a large hit and +30 HP. Bait its charge into a wall to fill a third of the bar.
-- **Three keepers** — **Ash Tyrant** (volleys, slams, charges, spirals), **Bone Warden** (leaps, quakes, bone cages, closing rings) and the flying **Void Seraph** (orb rings, a sweeping beam, blinks). Never the same one twice in a row; sector 7 is always the Seraph.
+- **Three of the five keepers** — **Ash Tyrant** (volleys, slams, charges, spirals), **Bone Warden** (leaps, quakes, bone cages, closing rings) and the flying **Void Seraph** (orb rings, a sweeping beam, blinks). Never the same one twice in a row; sector 7 is always the Seraph.
 - **Marked ground** — a ring on the floor is where something is about to land.
 - **Died in there?** You come back at the gate with the sector already paid, against the same boss.
 - The arena resupplies ammo when you run low.
@@ -228,7 +246,11 @@ Picked on the title screen. **NIGHTMARE unlocks after your first cleared run** (
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **GRUNT** | ×0.65 | ×0.90 | ×1.15 | ×0.75 | 10% | ×1.25 | ×0.8 |
 | **SLAYER** | ×1.12 | ×1.04 | ×0.94 | ×1.12 | 28% | ×1.00 | ×1.0 |
+| **BERSERK** | ×2.10 | ×1.14 | ×0.85 | ×1.30 | 25% | ×0.60 | ×1.4 |
+| **IRON SOUL** | ×1.12 | ×1.04 | ×0.94 | ×1.12 | 28% | ×1.00 | ×1.8 |
 | **NIGHTMARE** | ×1.40 | ×1.08 | ×0.80 | ×1.40 | 40% | ×0.75 | ×2.0 |
+
+**Berserk**: you deal 70% more, and every kill returns 4 vitals. **Iron Soul**: Slayer with one life. **Nightmare**: keepers have 35% more health and some demons get back up. Keepers have 35% less health on Grunt.
 
 ### Score & rank
 
@@ -254,7 +276,7 @@ No exit, no tithe, no descend button. One procedural arena per seed, waves that 
 
 - **Wave size** — `6 + 1.4·(n−1)` demons, clamped 6–22. A 2.5 s breather separates waves; spawns land 9–22 m away, out of sight where the map allows.
 - **Composition** — wave 1 is Grunts, waking one by one and coming to you. Wave 2+ adds **Hellhounds** (~25%) and **Storm Wisps** (~10%, flyers), wave 3+ adds **Brutes** (~1/8) and ~20% **volatile imps**.
-- **Ascendant waves** — every 5th wave: 1 boss for wave 5 (the first is a named keeper: Warden, Seraph and Tyrant take turns), +1 boss every 5 waves after (wave 10 = 2, 15 = 3, 20+ = 4), with Imps and Brutes as escorts, plus Grunts/Hounds/Wisps to fill. Breaking an Ascendant opens the **Pact** choice.
+- **Ascendant waves** — every 5th wave: 1 boss for wave 5 (the first is a named keeper; all five take turns), +1 boss every 5 waves after (wave 10 = 2, 15 = 3, 20+ = 4), with Imps and Brutes as escorts, plus Grunts/Hounds/Wisps to fill. Breaking an Ascendant opens the **Pact** choice.
 - **Scaling** — demon HP `×min(1 + 0.04·(n−1), 2.4)`, speed `×min(1 + 0.012·(n−1), 1.15)`, damage `×min(1 + 0.018·(n−1), 1.35)`. Elite chance `diff.elite + 0.015·(n−1)`, capped 55%; at least one elite from wave 6.
 - **Score** — kill score `× (1 + 0.12·(n−1)) × chain × bonuses × difficulty`; each cleared wave pays `+40·n`.
 - **Drops** — an ammo crate at your feet after every wave; every 4th wave also drops armour and a big medkit. **Scattergun** drops after wave 2, **Hellbouncer** after wave 3, **Vulcan** after wave 4, **Nova Lance** after wave 6, **Railgun** after wave 8. You start with Ripper + Thumper.
@@ -313,7 +335,8 @@ Local top-5 leaderboards per mode (Campaign, Endless, Daily) live in `localStora
 | Mouse | Look (pointer-locked) |
 | **Left mouse** | Fire **primary** — hold for full-auto on Ripper / Vulcan |
 | **Right mouse** | Fire **secondary** |
-| `1` `2` `3` `4` | Equip primary: Ripper / Scattergun / Vulcan / Railgun |
+| `1` – `5` | Equip primary: Ripper / Scattergun / Vulcan / Railgun / Pyre |
+| `B` | Open the Grimoire |
 | `Q` or mouse wheel | Cycle owned secondary weapons |
 | **`F`** (or `E`) / **middle mouse** | **RIP** — execute the wounded, shove the rest |
 | `Shift` | **Demon-dash** — two charges, dodges damage while dashing |
@@ -324,22 +347,21 @@ Local top-5 leaderboards per mode (Campaign, Endless, Daily) live in `localStora
 | `R` | Take the rolled gun you are standing at · retry from the death screen |
 | `1` `2` `3` (Pact screen) | Pick a Pact card |
 
-**Gamepad** (standard mapping, polled every frame — plug in and play):
+**Gamepad** — default layout. Four more (Bumper Jumper, Tactical, Old Hellgate, Southpaw) and full remapping are under **CONTROLLER**:
 
-| Pad | Action |
+| Pad (Xbox / PlayStation) | Action |
 |:---|:---|
-| Left stick | Move |
-| Right stick | Look |
-| RT | Fire primary |
-| LT | Fire secondary |
-| A | Dash |
-| X | RIP |
-| Y | Jump |
-| LB / RB | Cycle primary |
-| B | Cycle secondary |
-| D-pad up | Take the rolled gun you are standing at |
-| Start | Pause / resume |
-| A (menus) | Start · retry · descend · pick first Pact |
+| Left stick / right stick | Move / look |
+| RT / R2 | Fire primary |
+| LT / L2 | Fire secondary |
+| A / Cross | Jump · confirm in menus |
+| B / Circle | Dash · back in menus |
+| X / Square | RIP |
+| Y / Triangle | Next secondary |
+| LB, RB / L1, R1 | Previous / next primary |
+| D-pad up | Take a gun · use an altar |
+| View / Share | Grimoire |
+| Menu / Options | Pause |
 
 Sensitivity, music and SFX volume, **screen shake** (0–150%) and **field of view** (65–110°) live on both the title screen and the pause menu and persist in `localStorage`. Every keyboard and mouse action above can be rebound in the same panel; on-screen prompts follow your bindings.
 Append `?nolock=1` to the URL to play without pointer lock (relative mouse-look; used for automated tests).
@@ -358,9 +380,11 @@ Append `?nolock=1` to the URL to play without pointer lock (relative mouse-look;
 | **Blood Brute** | 112 | 2 | 300 | Fast melee charger with heavy knockback. Lunges harder if you backpedal through a dash. | Rockets (42%) |
 | **Ash Tyrant** | 360 | 5 | 800 | Boss. Fires a 3-fireball fan — a 5-fireball fan below 45% HP — and slams in melee. A health bar appears once it notices you. | Cells + big medkit |
 | **Bone Warden** | 330 | 5 | 850 | Boss. Leaps at where you are heading, then the landing sends out a ground shockwave: jump it, dash through it or fight from high ground. Also throws a low fan of bone shards. Leaps twice in a row when enraged. | Cells + big medkit |
+| **Hive Matron** | – | – | 900 | Gatekeeper only. Spits acid, burrows, and lays eggs that hatch hounds. | Cells + big medkit |
+| **Iron Judge** | – | – | 950 | Gatekeeper only. Shielded from the front. Hooks, guillotines, verdicts. | Cells + big medkit |
 | **Void Seraph** | – | – | 900 | Gatekeeper only. Flies, throws rings of orbs, sweeps a waist-high beam and blinks around you. | Cells + big medkit |
 
-Gatekeepers have far more health than the lesser bosses above: 1,300 to 1,450 in sector 1, rising 24% per sector.
+Gatekeepers have far more health than the lesser bosses above: roughly 1,300 to 1,550 in sector 1, and more with every sector and every gun you own.
 
 **Variants**
 

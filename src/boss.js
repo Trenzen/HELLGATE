@@ -13,13 +13,18 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const PHASE_AT = [1, 0.66, 0.33];
 const STAGGER = { time: 3.2, share: 0.17, dmg: 1.6, ripShare: 0.09 };
 
+// sig: what each keeper does to the room itself, all fight long
 const KEEPERS = {
-  tyrant: { hp: 1450, speed: 6.2, keep: 9, epithet: ['CINDER KING', 'FURNACE LORD', 'ASHEN CROWN', 'PYRE OF NAMES'], tint: [1, 0.55, 0.25], hex: 0xff7a30, adds: ['imp', 'grunt'],
+  tyrant: { hp: 1450, speed: 6.2, keep: 9, epithet: ['CINDER KING', 'FURNACE LORD', 'ASHEN CROWN', 'PYRE OF NAMES'], tint: [1, 0.55, 0.25], hex: 0xff7a30, adds: ['imp', 'grunt'], sig: 'furnace', rule: 'THE FLOOR IS ITS FURNACE — READ THE GLOW, STAND IN THE DARK',
     moves: [['volley', 'slam', 'charge'], ['volley', 'charge', 'meteors', 'slam'], ['spiral', 'charge', 'meteors', 'volley', 'slam']] },
-  warden: { hp: 1400, speed: 7, keep: 7, epithet: ['LAST GRAVE', 'BONE BELL', 'KEEPER OF RIBS', 'MARROW SAINT'], tint: [0.5, 0.85, 1], hex: 0x7fe0ff, adds: ['hound', 'grunt'],
+  warden: { hp: 1400, speed: 7, keep: 7, epithet: ['LAST GRAVE', 'BONE BELL', 'KEEPER OF RIBS', 'MARROW SAINT'], tint: [0.5, 0.85, 1], hex: 0x7fe0ff, adds: ['hound', 'grunt'], sig: 'graves', rule: 'ITS TOMBS MEND IT — BREAK THEM FIRST',
     moves: [['leap', 'shards', 'quake'], ['leap', 'cage', 'shards', 'quake'], ['leap', 'ossuary', 'cage', 'quake', 'shards']] },
-  seraph: { hp: 1300, speed: 8, keep: 11, epithet: ['HOLLOW CHOIR', 'EYE BELOW', 'NINTH WING', 'UNLIT STAR'], tint: [0.8, 0.45, 1], hex: 0xb060ff, adds: ['wisp', 'imp'],
+  seraph: { hp: 1300, speed: 8, keep: 11, epithet: ['HOLLOW CHOIR', 'EYE BELOW', 'NINTH WING', 'UNLIT STAR'], tint: [0.8, 0.45, 1], hex: 0xb060ff, adds: ['wisp', 'imp'], sig: 'eyes', rule: 'NOTHING HURTS IT WHILE ITS EYES ARE OPEN',
     moves: [['orbs', 'bolts', 'lance'], ['orbs', 'lance', 'blink', 'bolts', 'meteors'], ['lance', 'spiral', 'blink', 'orbs', 'meteors']] },
+  matron: { hp: 1350, speed: 6.6, keep: 8, epithet: ['MOTHER OF TEETH', 'WET NURSE OF HELL', 'SWOLLEN SAINT', 'HER BROOD'], tint: [0.65, 1, 0.25], hex: 0x9cf030, adds: ['hound', 'hound'], sig: 'brood', rule: 'BURST THE EGGS BEFORE THEY HATCH',
+    moves: [['spit', 'swarm', 'burrow'], ['spit', 'burrow', 'swarm', 'quake'], ['burrow', 'swarm', 'spit', 'spiral', 'quake']] },
+  judge: { hp: 1300, speed: 4.6, keep: 4.5, epithet: ['WEIGHER OF SINS', 'LAST VERDICT', 'HANGING HAND', 'IRON MERCY'], tint: [1, 0.3, 0.2], hex: 0xff4a2a, adds: ['grunt', 'grunt'], sig: 'shield', rule: 'ITS SHIELD FACES YOU — GET BEHIND IT, OR BLOW IT UP',
+    moves: [['hook', 'guillotine', 'slam'], ['hook', 'verdict', 'guillotine', 'charge'], ['verdict', 'hook', 'guillotine', 'charge', 'volley']] },
 };
 const ASPECTS = {
   molten: { name: 'MOLTEN', text: 'ITS BLOWS LEAVE THE FLOOR BURNING' },
@@ -30,7 +35,7 @@ const ASPECTS = {
 const A = ['VOR', 'MAL', 'KHAR', 'GOR', 'ZUL', 'BEL', 'THAR', 'NEM', 'ORM', 'SAR'], B = ['GATH', 'AKH', 'OTH', 'MOR', 'RAZ', 'UUK', 'ETH', 'DRIN', 'VAL', 'IGOR'];
 
 export function create_bosses(api) {
-  const { G, vfx, particles, beams, audio, textures, fxGroup, dom, PLAYER } = api;
+  const { ribs, G, vfx, particles, beams, audio, textures, fxGroup, dom, PLAYER } = api;
   const meteors = [], zones = [];
   let arena = null; // { rect, cells, mesh, mat } while sealed
 
@@ -59,13 +64,14 @@ export function create_bosses(api) {
   function meteor(x, z, delay, r, dmg, o = {}) {
     if (G.world.is_solid_at(x, z)) return;
     const hex = o.hex || 0xff5a20;
-    meteors.push({ x, z, t: 0, delay, r, dmg, hex, pool: o.pool, tint: o.tint || [1, 0.6, 0.25], a: disc(ringTex, hex, x, z, r, 0.07), b: disc(textures.glow.white, hex, x, z, r * 0.2, 0.06) });
+    meteors.push({ quiet: o.quiet, x, z, t: 0, delay, r, dmg, hex, pool: o.pool, tint: o.tint || [1, 0.6, 0.25], a: disc(ringTex, hex, x, z, r, 0.07), b: disc(textures.glow.white, hex, x, z, r * 0.2, 0.06) });
   }
-  function zone(x, z, r = 1.7, life = 5, dps = 13, hex = 0xff6a1a) {
+  function zone(x, z, r = 1.7, life = 5, dps = 13, hex = 0xff6a1a, arm = 0) {
     if (G.world.is_solid_at(x, z)) return;
-    if (zones.length > 26) drop(zones.shift().a);
-    zones.push({ x, z, r, t: life, max: life, dps, hex, tick: 0, a: disc(textures.glow.white, hex, x, z, r * 1.35, 0.06) });
+    if (zones.length > 70) drop(zones.shift().a);
+    zones.push({ arm, armMax: arm, x, z, r, t: life, max: life, dps, hex, tick: 0, a: disc(textures.glow.white, hex, x, z, r * 1.35, 0.06) });
   }
+  const power = () => (G.keeper && G.keeper.dmgMul) || 1;
   function update_hazards(dt) {
     const P = G.player;
     for (let i = meteors.length - 1; i >= 0; i--) {
@@ -81,19 +87,23 @@ export function create_bosses(api) {
       vfx.ring(m.x, m.z, 0.3, m.r * 1.2, 0.3, m.hex); vfx.embers(m.x, fy + 0.4, m.z, 10, m.tint, { speed: 7, life: 0.5, up: 3 });
       vfx.debris(m.x, fy + 0.3, m.z, 5, [[0.35, 0.28, 0.24], [0.2, 0.16, 0.15]], 6, { life: 0.8, size: 0.13 });
       vfx.decal('scorch', m.x, m.z, m.r * 1.3, 0.03);
-      api.sfx_at('explosion', m.x, m.z, 0.5, 1.25);
+      if (!m.quiet) api.sfx_at('explosion', m.x, m.z, 0.5, 1.25);
       const d = Math.hypot(P.x - m.x, P.z - m.z); G.shake = Math.max(G.shake, clamp(0.5 - d / 30, 0, 0.4));
-      if (d < m.r + 0.3 && P.y < fy + 1.7) api.damage_player(m.dmg, m.x, m.z, false);
-      if (m.pool) zone(m.x, m.z, m.r * 0.75, 4.5);
+      if (d < m.r + 0.3 && P.y < fy + 1.7) api.damage_player(m.dmg * power(), m.x, m.z, false);
+      if (m.pool) zone(m.x, m.z, m.r * 0.75, 4.5, 13, m.pool === true ? undefined : m.pool);
       if (G.state !== 'playing') return;
     }
     for (let i = zones.length - 1; i >= 0; i--) {
-      const q = zones[i]; q.t -= dt; q.tick -= dt;
+      const q = zones[i];
+      if (q.arm > 0) { // a warning: it brightens, then it burns
+        q.arm -= dt; q.a.mat.opacity = 0.1 + 0.28 * (1 - q.arm / q.armMax) + (q.arm < 0.35 ? Math.sin(G.time * 50) * 0.12 : 0); if (q.arm <= 0) vfx.embers(q.x, G.world.floor_at(q.x, q.z) + 0.2, q.z, 5, [1, 0.6, 0.2], { speed: 4, life: 0.5, up: 5 }); continue;
+      }
+      q.t -= dt; q.tick -= dt;
       if (q.t <= 0) { drop(q.a); zones.splice(i, 1); continue; }
       const k = Math.min(1, q.t / 0.8, (q.max - q.t) / 0.25 + 0.2);
       q.a.mat.opacity = k * (0.6 + Math.sin(G.time * 13 + q.x) * 0.12);
       if (Math.random() < dt * 9) { const a = rand(0, TAU), r = Math.sqrt(Math.random()) * q.r; particles.spawn(q.x + Math.cos(a) * r, 0.15 + G.world.floor_at(q.x, q.z), q.z + Math.sin(a) * r, rand(-0.3, 0.3), rand(1.4, 3), rand(-0.3, 0.3), 0.5, 1, 0.5, 0.15, -1, 1); }
-      if (q.tick <= 0 && P.onGround && Math.hypot(P.x - q.x, P.z - q.z) < q.r && Math.abs(P.y - G.world.floor_at(q.x, q.z)) < 0.5) { q.tick = 0.35; api.damage_player(q.dps * 0.35, q.x, q.z, false); if (G.state !== 'playing') return; }
+      if (q.tick <= 0 && P.onGround && Math.hypot(P.x - q.x, P.z - q.z) < q.r && Math.abs(P.y - G.world.floor_at(q.x, q.z)) < 0.5) { q.tick = 0.35; api.damage_player(q.dps * 0.35 * power(), q.x, q.z, false); if (G.state !== 'playing') return; }
     }
   }
   function clear_hazards() {
@@ -145,54 +155,68 @@ export function create_bosses(api) {
   // same run + sector = same keeper, so a retry is a rematch
   function plan(index) {
     const rnd = mulberry32(hash_str((G.runSeed || 1) + ':keeper')), one = (a) => a[Math.floor(rnd() * a.length)];
-    let type = 'tyrant', prev = '', asp = '', name = '';
+    let type = 'tyrant', asp = '', asp2 = '', name = ''; const seen = [];
     for (let i = 0; i <= index; i++) {
-      const pool = i === 6 ? ['seraph'] : (i < 2 ? ['tyrant', 'warden'] : i === 5 ? ['tyrant', 'warden'] : ['tyrant', 'warden', 'seraph']).filter((t) => t !== prev);
-      type = prev = one(pool);
-      const w = i === 0 ? null : one(Object.keys(ASPECTS).filter((a) => a !== asp)); asp = w || '';
+      // never one you met in the last three sectors; the Seraph waits at the bottom
+      const pool = i === 6 ? ['seraph'] : (i < 2 ? ['tyrant', 'warden', 'matron'] : ['tyrant', 'warden', 'matron', 'judge', 'seraph']).filter((t) => !seen.slice(-3).includes(t) && !(i > 3 && t === 'seraph'));
+      type = one(pool); seen.push(type);
+      const left = Object.keys(ASPECTS).filter((a) => a !== asp && a !== asp2);
+      asp = i === 0 ? '' : one(left); asp2 = i < 4 ? '' : one(left.filter((a) => a !== asp)); // from sector 5 they carry two
       name = one(A) + one(B) + ', THE ' + one(KEEPERS[type].epithet);
     }
+    if (asp2) return { type, aspect: asp, aspect2: asp2, name };
     return { type, aspect: asp, name };
   }
   function raise(p, x, z, hpMul, o = {}) {
-    const K = KEEPERS[p.type], S = ASPECTS[p.aspect] || {};
+    const K = KEEPERS[p.type], S1 = ASPECTS[p.aspect] || {}, S2 = ASPECTS[p.aspect2] || {}, S = { name: S2.name ? S1.name + ' & ' + S2.name : S1.name, text: S2.text ? S1.text + '. ' + S2.text : S1.text, adds: (S1.adds || 0) + (S2.adds || 0) };
+    for (const k of ['hp', 'cd', 'speed', 'poise']) S[k] = (S1[k] || 1) * (S2[k] || 1);
     const e = api.spawn_enemy(p.type, x, z, { aware: true, keeper: true, dmgMul: o.dmgMul, wave: o.wave });
-    e.gk = true; e.K = K; e.aspect = p.aspect; e.asp = S; e.title = p.name;
+    e.gk = true; e.K = K; e.aspect = p.aspect; e.has = (a) => p.aspect === a || p.aspect2 === a; e.lvl = o.lvl || 0; e.fightT = 0; e.sigT = 1.5; e.face = 0; e.combo = 0; e.asp = S; e.title = p.name;
     e.maxHp = e.hp = Math.round(K.hp * hpMul * (S.hp || 1));
     e.poiseMax = e.maxHp * STAGGER.share * (S.poise || 1); e.poise = 0; e.poiseT = 0; e.stagT = 0; e.breakT = 0; e.deathT = 0;
     e.introMax = e.introT = o.intro ?? 2.3; e.run = null; e.waitT = 0; e.last = ''; e.phase = 1; e.gap = 0.8;
-    G.keeper = e;
+    G.keeper = e; audio.set_track({ tyrant: 6, warden: 7, matron: 8, judge: 9, seraph: 10 }[p.type] ?? 6); audio.play('doom', 1);
     return e;
   }
   function intro_card(e) {
     dom.bossIntro.classList.toggle('on', !!e);
     if (!e) return;
-    dom.biName.textContent = e.title; dom.biSub.textContent = e.def.label + (e.aspect ? ' · ' + e.asp.name + ' — ' + e.asp.text : '');
+    dom.biName.textContent = e.title; dom.biSub.textContent = e.def.label + (e.aspect ? ' · ' + e.asp.name + ' — ' + e.asp.text : '') + ' · ' + e.K.rule;
   }
   // the campaign fight: called when the paid-up player steps into the gate hall
   function start_fight() {
     const W = G.world, S = G.sector, p = plan(G.levelIndex), K = KEEPERS[p.type];
     S.stage = 'fight';
     seal(G.level.arena, K.hex);
-    const e = raise(p, W.exit.x, W.exit.z, (1 + 0.24 * G.levelIndex) * (G.diffKey === 'grunt' ? 0.75 : G.diffKey === 'nightmare' ? 1.2 : 1));
+    // it is measured against you: the sector, the difficulty, and what you are carrying
+    const own = Object.values(G.weapons.owned).filter(Boolean).length, gilt = Object.keys(G.weapons.mods).filter((k) => G.weapons.mods[k]).length;
+    const might = 1 + 0.06 * Math.max(0, own - 2) + 0.07 * gilt, i = G.levelIndex;
+    const scars = G.diff.rise ? 0 : Math.min(3, Math.max(0, ((G.checkpoint && G.checkpoint.tries) || 0) - 1)); // from the second loss on, it still carries what you did to it
+    const e = raise(p, W.exit.x, W.exit.z, (1.1 + 0.32 * i) * might * (G.diff.keeper || 1) * (1 - 0.1 * scars), { dmgMul: 1 + 0.07 * i, lvl: i });
     e.home = G.level.arena;
     // give the player room: the gate throws them back as it opens
     const P = G.player, dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz) || 1;
     if (d < 7) { P.vx = dx / d * 20; P.vz = dz / d * 20; P.vy = 5; P.onGround = false; }
     P.graceT = Math.max(P.graceT, e.introT);
     intro_card(e);
-    audio.set_track(6); audio.play('lockdown', 1, 0.7); audio.play('surge', 0.9, 0.7);
+    audio.play('lockdown', 1, 0.7); audio.play('surge', 0.9, 0.7);
     G.slowmo = Math.max(G.slowmo, 0.5); G.shake = Math.max(G.shake, 0.7);
-    api.say('THE GATE IS SEALED — ' + e.title, 'warn', 4200);
+    api.say(scars ? e.title + ' IS STILL BLEEDING FROM LAST TIME' : 'THE GATE IS SEALED — ' + e.title, 'warn', 4200);
     return e;
   }
 
   // ---------------------------------------------------------------- damage rules
   // every point of damage to a keeper goes through here. Returns what actually landed.
   function take(e, dmg, kind, crit) {
-    if (e.introT > 0 || e.breakT > 0 || e.deathT > 0) { e.guard = 0.1; return 0; }
+    if (e.introT > 0 || e.breakT > 0 || e.deathT > 0 || e.hidden) { e.guard = 0.1; return 0; }
     if (e.stagT > 0) dmg *= STAGGER.dmg;
     else {
+      const block = guard_of(e, kind); // tombs, eyes and shields
+      if (block < 1) {
+        e.guard = 0.1; e.blockN = (e.blockN || 0) + 1;
+        if ((e.blockT || 0) < G.time) { e.blockT = G.time + 0.9; api.popup_world(e.x, e.y + e.height * 0.8, e.z, block > 0 ? 'GUARDED' : 'IMMUNE', 'red', 0.6, 20); api.sfx_at('clang', e.x, e.z, 0.6, rand(0.9, 1.1)); }
+        if (block <= 0) return 0; dmg *= block;
+      }
       e.poise += dmg * (crit ? 1.5 : kind === 'explosion' ? 1.35 : 1); e.poiseT = 2.2;
       if (e.poise >= e.poiseMax) stagger(e);
     }
@@ -200,7 +224,67 @@ export function create_bosses(api) {
     if (e.hp - dmg <= floor) { dmg = e.hp - floor; e.hp = floor; if (floor > 0) phase_break(e); else death_throes(e); } else e.hp -= dmg;
     return dmg;
   }
-  function stop(e) { if (e.run && e.run.return) e.run.return(); e.run = null; e.waitT = 0; e.moveMul = 1; e.leapT = 0; e.lance = null; if (!e.def.fly) e.y = Math.max(e.y, G.world.floor_at(e.x, e.z)); }
+  const idols = (e, type) => G.enemies.filter((o) => o.alive && o.owner === e && o.type === type);
+  function guard_of(e, kind) {
+    const s = e.K.sig, P = G.player;
+    if (s === 'graves') return Math.max(0.4, 1 - 0.2 * idols(e, 'tomb').length); // each one you break is worth something
+    if (s === 'eyes') return idols(e, 'eye').length ? 0 : 1;
+    if (s === 'shield' && kind !== 'explosion' && kind !== 'burn' && kind !== 'rip' && e.pose !== 'attack') { const a = Math.atan2(P.z - e.z, P.x - e.x) - e.face; return Math.cos(a) > 0.35 ? 0.12 : 1; }
+    return 1;
+  }
+  function idol_at(e, type, x, z, hp) {
+    const o = api.spawn_enemy(type, x, z, { plain: true, hpMul: hp }); o.owner = e; o.minion = true; o.noTithe = true; o.aware = true; o.spawnT = 0; o.rise0 = G.time; o.seat = 0; return o;
+  }
+  // one tick of a tomb, an eye or an egg
+  function idol(o, dt) {
+    const e = o.owner, P = G.player; o.animT += dt; o.moveSpeed = 0; api.set_enemy_frame(o, Math.floor(o.animT * (o.type === 'egg' ? 2 + o.age * 1.4 : 3)) % 2 ? 'walkB' : 'walkA');
+    if (!e || !e.alive || e.deathT > 0 || G.state !== 'playing') return;
+    if (o.type === 'tomb') { if (Math.floor(G.time * 30) % 2) ribs.beam({ x: o.x, y: o.y + 1.6, z: o.z }, { x: e.x, y: e.y + e.height * 0.5, z: e.z }, { hex: 0x6fd0ff, w: 0.07, w1: 0.05, life: 0.06, bright: 0.7 }); if (e.stagT <= 0 && e.breakT <= 0) e.hp = Math.min(e.hp + e.maxHp * 0.0035 * dt, PHASE_AT[e.phase - 1] * e.maxHp); }
+    else if (o.type === 'eye') {
+      const n = Math.max(1, idols(e, 'eye').length), a = o.seat + G.time * 0.9, r = 4.2 + Math.sin(G.time * 1.3 + o.seat) * 1.1, tx = e.x + Math.cos(a) * r, tz = e.z + Math.sin(a) * r, k = Math.min(1, dt * 5);
+      if (!G.world.is_solid_at(tx, tz)) { o.x += (tx - o.x) * k; o.z += (tz - o.z) * k; } o.y = G.world.floor_at(o.x, o.z) + 1.7 + Math.sin(G.time * 2 + o.seat) * 0.5;
+      if (e.stagT > 0 || e.breakT > 0) return;
+      o.shotT = (o.shotT ?? rand(0.8, 2.4)) - dt; if (o.shotT < 0.35) api.set_enemy_frame(o, 'attack');
+      if (o.shotT <= 0) { o.shotT = rand(1.5, 2.3) * (0.6 + 0.2 * n); shot({ x: o.x, z: o.z, dmgMul: e.dmgMul, K: e.K }, Math.atan2(P.z - o.z, P.x - o.x), o.y + 0.7, 19, 10, 0.8, { off: 0.6 }); api.sfx_at('imp_fire', o.x, o.z, 0.5, 1.7); }
+    } else {
+      o.age = (o.age || 0) + dt; if (o.age < 5.5) return;
+      o.noCredit = true; vfx.blood(o.x, o.y + 0.8, o.z, 0, 0, 14); api.sfx_at('hatch', o.x, o.z, 0.9, 1); const g = api.spawn_enemy('hound', o.x, o.z, { aware: true, hpMul: 0.8, plain: true }); g.minion = g.noTithe = true; g.spawnT = 0.3; api.kill_enemy(o, 0, 0, { type: 'explosion' });
+    }
+  }
+  function cells_of(e) { // the floor it can play with
+    const W = G.world, R = e.home || { x: Math.floor((e.x - W.ox) / CELL) - 4, z: Math.floor((e.z - W.oz) / CELL) - 4, w: 9, h: 9 }, out = [];
+    for (let z = R.z; z < R.z + R.h; z++) for (let x = R.x; x < R.x + R.w; x++) { const px = W.ox + (x + 0.5) * CELL, pz = W.oz + (z + 0.5) * CELL; if (!W.is_solid_at(px, pz) && !W.is_lava_cell(x, z)) out.push({ i: x - R.x, j: z - R.z, x: px, z: pz, w: R.w, h: R.h }); }
+    return out;
+  }
+  // the thing it does to the room, over and over
+  function signature(e, dt) {
+    const s = e.K.sig, P = G.player; e.sigT -= dt;
+    if (s === 'shield') { // it turns slower than you can run
+      let d = aim(e) - e.face; d = Math.atan2(Math.sin(d), Math.cos(d)); const v = (1.5 + e.phase * 0.35) * dt; e.face += clamp(d, -v, v);
+      if (e.pose !== 'attack' && e.stagT <= 0 && Math.floor(G.time * 60) % 2) { let p = null; for (let i = -3; i <= 3; i++) { const a = e.face + i * 0.34, q = { x: e.x + Math.cos(a) * 2, y: e.y + 1.7, z: e.z + Math.sin(a) * 2 }; if (p) { ribs.beam(p, q, { hex: 0xff6a3a, w: 0.55, w1: 0.5, life: 0.05, bright: 0.4 }); } p = q; } }
+      return;
+    }
+    if (e.sigT > 0) return;
+    if (s === 'furnace') {
+      e.sigT = [11, 9, 7][e.phase - 1]; const cs = cells_of(e), k = (e.sigN = (e.sigN ?? (Math.random() * 4 | 0)) + 1) % 4, off = Math.random() * 3 | 0;
+      const on = k === 0 ? (c) => (c.i + off) % 3 !== 0 : k === 1 ? (c) => (c.j + off) % 3 !== 0 : k === 2 ? (c) => (c.i + c.j + off) % 2 : (c) => Math.hypot(c.x - e.x, c.z - e.z) > 9;
+      for (const c of cs) if (on(c)) zone(c.x, c.z, CELL * 0.5, 2 + e.phase * 0.4, 20, 0xff5a14, 1.7 - e.phase * 0.15);
+      audio.play('furnace', 0.8, 1); if (e.sigN < 9) api.say('THE FLOOR HEATS', 'warn', 1200);
+    } else if (s === 'graves') {
+      if (idols(e, 'tomb').length) { e.sigT = 3; return; } e.sigT = 17 - e.phase * 2;
+      for (let i = 0; i < e.phase; i++) { const q = free_spot(e, 6, 13); if (q) { const o = idol_at(e, 'tomb', q.x, q.z, 1 + 0.3 * e.lvl); vfx.debris(o.x, 0.4, o.z, 10, [[0.4, 0.4, 0.45], [0.7, 0.65, 0.5]], 7, { life: 0.8, size: 0.16 }); vfx.ring(o.x, o.z, 0.4, 3, 0.4, e.K.hex); } }
+      audio.play('slam', 0.8, 0.6); api.say('TOMBS RISE — BREAK THEM', 'warn', 1800);
+    } else if (s === 'eyes') {
+      if (idols(e, 'eye').length) { e.sigT = 1; e.eyesUp = true; return; }
+      if (e.eyesUp) { e.eyesUp = false; e.sigT = 20 - e.phase * 2; api.say('IT IS BLIND — HURT IT', 'good', 2000); audio.play('crit', 0.9, 0.7); e.poise += e.poiseMax * 0.3; if (e.poise >= e.poiseMax) e.staggerNow = true; return; }
+      const n = 1 + e.phase; for (let i = 0; i < n; i++) { const o = idol_at(e, 'eye', e.x, e.z, 1 + 0.3 * e.lvl); o.seat = i / n * TAU; } e.sigT = 1; audio.play('seraph_roar', 0.5, 1.6); api.say('ITS EYES OPEN — SHOOT THEM OUT', 'warn', 1800);
+    } else if (s === 'brood') {
+      e.sigT = 12 - e.phase * 1.5; if (idols(e, 'egg').length > 5) return;
+      for (let i = 0; i < e.phase + 1; i++) { const q = free_spot(e, 4, 12); if (q) { const o = idol_at(e, 'egg', q.x, q.z, 1 + 0.25 * e.lvl); o.age = -i * 0.6; vfx.blood(o.x, 0.5, o.z, 0, 0, 8); } }
+      api.sfx_at('hatch', e.x, e.z, 0.8, 0.6); api.say('SHE LAYS — BURST THE EGGS', 'warn', 1500);
+    }
+  }
+  function stop(e) { if (e.run && e.run.return) e.run.return(); e.hidden = false; e.rise = 1; e.run = null; e.waitT = 0; e.moveMul = 1; e.leapT = 0; e.lance = null; if (!e.def.fly) e.y = Math.max(e.y, G.world.floor_at(e.x, e.z)); }
   function stagger(e) {
     stop(e); e.poise = e.poiseMax; e.stagT = STAGGER.time; e.sqV += 10;
     audio.play('crit', 1, 0.5); audio.play(api.boss_roar(e), 0.7, 1.3); audio.play('slam', 0.8, 0.8);
@@ -218,11 +302,11 @@ export function create_bosses(api) {
     for (let i = 0; i < n; i++) { const t = e.K.adds[i % 2 === 0 ? 0 : 1], g = api.spawn_summon(e, t); if (g) { g.minion = true; g.noTithe = true; } }
   }
   function spill(e) { // each broken phase sheds the supplies for the next one
-    const primary = { ripper: 'ammo', scattergun: 'shells', vulcan: 'belt', railgun: 'slugs' }[G.weapons.primary] || 'ammo';
-    for (const t of ['medkit', primary, 'ammo', G.weapons.secondary === 'nova' ? 'cells' : 'rockets']) api.toss_near(t, e.x, e.z, 2.6, 5);
+    const primary = api.AMMO_CRATE[G.weapons.primary] || 'ammo';
+    for (const t of ['medkit', primary, 'ammo', api.AMMO_CRATE[G.weapons.secondary] || 'rockets']) api.toss_near(t, e.x, e.z, 2.6, 5);
   }
   function phase_break(e) {
-    stop(e); e.phase++; e.breakT = 1.5; e.stagT = 0; e.poise = 0; clear_hazards(); api.clear_shots();
+    stop(e); e.phase++; audio.phase = (e.phase - 1) * 2; audio.play('doom', 0.8); e.breakT = 1.5; e.stagT = 0; e.poise = 0; clear_hazards(); api.clear_shots();
     audio.play(api.boss_roar(e), 1, e.phase === 3 ? 0.78 : 0.95); audio.play('explosion', 0.8, 0.6);
     G.shake = Math.max(G.shake, 0.8); G.slowmo = Math.max(G.slowmo, 0.4); G.flashT = Math.max(G.flashT, 0.12);
     vfx.ring(e.x, e.z, 1, 12, 0.7, e.K.hex); vfx.burst(e.x, e.y + e.height * 0.55, e.z, 40, { speed: 11, life: 0.8, up: 2, cols: [e.K.tint, [1, 0.95, 0.8]], size: 0.24, size1: 0.03 });
@@ -264,6 +348,48 @@ export function create_bosses(api) {
   }
 
   const ATTACKS = {
+    // ---- Matron
+    *spit(e) { // gobs that burst into standing acid
+      tell(e, 0.6, 1.3); yield 0.45; const P = G.player, o = { hex: e.K.hex, tint: e.K.tint, pool: 0x8cf020 };
+      for (let k = 0; k < 3 + e.phase * 2; k++) { const l = k % 2 ? 0.9 : 0, a = rand(0, TAU), d = k % 2 ? 0 : rand(0, 3.5), x = P.x + P.vx * l + Math.cos(a) * d, z = P.z + P.vz * l + Math.sin(a) * d; ribs.bolt({ x: e.x, y: e.y + e.height * 0.8, z: e.z }, { x, y: G.world.wallH - 0.3, z }, { hex: e.K.hex, w: 0.2, len: 1.6, speed: 34 }); meteor(x, z, 0.95, 2.2, 16, o); api.sfx_at('spit', e.x, e.z, 0.8, rand(0.8, 1.1)); e.sqV -= 5; yield 0.2; }
+      rest(e);
+    },
+    *swarm(e) { // slow stingers that turn after you: run them into a wall
+      tell(e, 0.7, 1.5); yield 0.5;
+      for (let k = 0; k < 4 + e.phase * 3; k++) { const p = shot(e, aim(e) + rand(-1.3, 1.3), e.y + e.height * 0.6, 10 + e.phase, 9, 0.75); p.homing = 1.5; p.life = Math.min(p.life || 9, 4.5); if (k % 2 === 0) api.sfx_at('spit', e.x, e.z, 0.5, 1.7); yield 0.13; }
+      rest(e);
+    },
+    *burrow(e) { // under the floor, then up beneath you
+      for (let k = 0; k < (e.phase > 1 ? 2 : 1); k++) {
+        tell(e, 0.6, 0.8); e.moveMul = 0; for (let t = 0; t < 0.4; t += 1 / 60) { e.rise = clamp(1 - t / 0.4, 0.03, 1); yield 0; } e.hidden = true; api.sfx_at('slam', e.x, e.z, 0.8, 0.6);
+        let x = e.x, z = e.z; for (let t = 0; t < 1.3; t += 1 / 60) { const P = G.player, d = Math.hypot(P.x - x, P.z - z) || 1, sp = Math.min(d, 15 / 60), nx = x + (P.x - x) / d * sp, nz = z + (P.z - z) / d * sp; if (api.enemy_standable(nx, nz, 0.6)) { x = nx; z = nz; } if (Math.random() < 0.7) { vfx.debris(x, 0.1, z, 1, [[0.4, 0.34, 0.3]], 4, { life: 0.5, size: 0.14 }); vfx.puff(x, 0.2, z, 1, { speed: 0.6, life: 0.5, size: 0.4, size1: 1.2, up: 0.7, alpha: 0.35 }); } G.shake = Math.max(G.shake, 0.12); yield 0; }
+        meteor(x, z, 0.55, 3, 24, { hex: e.K.hex, tint: e.K.tint, pool: 0x8cf020 }); yield 0.55; const [rx, rz] = G.world.resolve_circle(x, z, e.radius); e.x = rx; e.z = rz; e.hidden = false; e.rise = 1; e.sqV += 16; api.sfx_at(api.boss_roar(e), e.x, e.z, 0.7, 1.2); yield 0.35;
+      }
+      rest(e); e.moveMul = 1;
+    },
+    // ---- Judge
+    *hook(e) { // a chain down a straight line. Step out of it, or be brought to him
+      for (let k = 0; k < (e.phase === 3 ? 2 : 1); k++) {
+        tell(e, 0.6, 0.9); e.moveMul = 0; let a = aim(e); for (let t = 0; t < 0.62; t += 1 / 60) { if (t < 0.4) a = aim(e); const len = G.world.raycast(e.x, e.z, Math.cos(a), Math.sin(a), 40); ribs.beam({ x: e.x, y: 1.1, z: e.z }, { x: e.x + Math.cos(a) * len, y: 1.1, z: e.z + Math.sin(a) * len }, { hex: 0xff3020, w: 0.05, w1: 0.05, life: 0.03, bright: 0.9 }); yield 0; }
+        api.sfx_at('chain', e.x, e.z, 1, 1); const P = G.player, len = G.world.raycast(e.x, e.z, Math.cos(a), Math.sin(a), 40); let got = false;
+        for (let r = 2; r < len && !got; r += 46 / 60) { const hx = e.x + Math.cos(a) * r, hz = e.z + Math.sin(a) * r; for (let q = 1; q < r; q += 1.1) ribs.beam({ x: e.x + Math.cos(a) * q, y: 1.15 + (q % 2 < 1 ? 0.1 : -0.1), z: e.z + Math.sin(a) * q }, { x: e.x + Math.cos(a) * (q + 0.9), y: 1.15, z: e.z + Math.sin(a) * (q + 0.9) }, { hex: 0xb8c4d0, w: 0.12, w1: 0.12, life: 0.03, bright: 0.8 }); vfx.sparks(hx, 1.2, hz, 0, 1, 0, [1, 0.6, 0.3], 1); if (Math.hypot(P.x - hx, P.z - hz) < 1.15 && P.y < 2) got = true; yield 0; }
+        if (got) {
+          const was = P.hp; api.damage_player(10 * power(), e.x, e.z, false); if (P.hp < was) { api.say('HOOKED', 'warn', 900); for (let t = 0; t < 0.42 && near(e) > 3.2; t += 1 / 60) { const d = near(e); P.vx = (e.x - P.x) / d * 27; P.vz = (e.z - P.z) / d * 27; ribs.beam({ x: e.x, y: 1.6, z: e.z }, { x: P.x, y: P.y + 0.9, z: P.z }, { hex: 0xffb090, w: 0.12, w1: 0.12, life: 0.03 }); yield 0; } P.vx *= 0.2; P.vz *= 0.2; meteor(e.x, e.z, 0.75, 4.6, 26, { hex: e.K.hex, tint: e.K.tint }); yield 0.8; e.sqV += 12; }
+        } else yield 0.35;
+      }
+      rest(e); e.moveMul = 1;
+    },
+    *guillotine(e) { // blades fall in rows; the next set falls where the last did not
+      tell(e, 0.8, 0.7); e.moveMul = 0.5; const P = G.player, turn = Math.random() < 0.5, sets = 1 + e.phase;
+      for (let k = 0; k < sets; k++) { const flip = (k % 2 ? turn : !turn) && e.phase > 1, ph = k % 2 ? 2 : 0; for (let i = -2; i <= 2; i++) for (let j = -4; j <= 4; j++) { const u = i * 4 + ph, v = j * 2; meteor(P.x + (flip ? v : u), P.z + (flip ? u : v), 1, 1.35, 20, { hex: 0xdfe8f0, tint: [0.9, 0.95, 1], quiet: j !== 0 }); } api.sfx_at('blade', e.x, e.z, 1, 0.9 + k * 0.08); yield 0.85; }
+      yield 0.4; rest(e); e.moveMul = 1;
+    },
+    *verdict(e) { // a mark follows you, stops, and the sentence falls
+      tell(e, 0.9, 0.6); api.say('YOU ARE JUDGED — RUN', 'warn', 1600); const P = G.player, n = e.phase; let x = P.x, z = P.z;
+      for (let k = 0; k < n; k++) { for (let t = 0; t < 1.1; t += 1 / 60) { x += (P.x - x) * 0.14; z += (P.z - z) * 0.14; const y = P.y + 0.1; for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + G.time * 3; ribs.beam({ x: x + Math.cos(a) * 2.6, y, z: z + Math.sin(a) * 2.6 }, { x: x + Math.cos(a + 0.8) * 2.6, y, z: z + Math.sin(a + 0.8) * 2.6 }, { hex: 0xff3018, w: 0.07, w1: 0.07, life: 0.03 }); } if (Math.floor(t * 60) % 16 === 0) audio.play('hit_tick', 0.5, 0.6 + t * 0.6); yield 0; }
+        meteor(x, z, 0.5, 3, 30, { hex: e.K.hex, tint: e.K.tint }); yield 0.5; ribs.beam({ x, y: 0, z }, { x, y: G.world.wallH, z }, { hex: 0xff5030, w: 1.6, w1: 0.1, life: 0.4 }); }
+      rest(e); yield 0.3;
+    },
     *volley(e) {
       tell(e); yield 0.5;
       for (let k = 0; k <= e.phase; k++) {
@@ -279,7 +405,7 @@ export function create_bosses(api) {
       e.moveMul = 0; meteor(e.x, e.z, 0.62, r, 24, { hex: e.K.hex, tint: e.K.tint }); yield 0.62;
       e.sqV += 12; api.sfx_at('slam', e.x, e.z, 1.1, 0.9); G.shake = Math.max(G.shake, 0.6); vfx.decal('crack', e.x, e.z, 5.5, 0.03);
       for (let k = 0; k < e.phase; k++) api.spawn_shockwave(e.x, e.z, e.y, 18, k * 0.5);
-      if (e.aspect === 'molten') for (let k = 0; k < 6; k++) zone(e.x + Math.cos(k / 6 * TAU) * 4, e.z + Math.sin(k / 6 * TAU) * 4);
+      if (e.has('molten')) for (let k = 0; k < 6; k++) zone(e.x + Math.cos(k / 6 * TAU) * 4, e.z + Math.sin(k / 6 * TAU) * 4);
       yield 0.5; rest(e); e.moveMul = 1;
     },
     *charge(e) {
@@ -298,7 +424,7 @@ export function create_bosses(api) {
           const [rx, rz] = G.world.resolve_circle(nx, nz, e.radius);
           crash = Math.hypot(rx - nx, rz - nz) > sp * 0.5; e.x = rx; e.z = rz; e.moveSpeed = 20;
           if (Math.random() < 0.6) vfx.puff(e.x, 0.3, e.z, 1, { speed: 1.4, life: 0.6, size: 0.7, size1: 2, up: 0.6, alpha: 0.4 });
-          if (Math.floor(t * 60) % 9 === 0 && (e.phase === 3 || e.aspect === 'molten')) zone(e.x, e.z, 1.4, 4);
+          if (Math.floor(t * 60) % 9 === 0 && (e.phase === 3 || e.has('molten'))) zone(e.x, e.z, 1.4, 4);
           if (!hit && near(e) < e.radius + 1.3 && G.player.y < e.y + 2.6) { hit = true; const vx = G.player.vx, was = G.player.hp; api.damage_player(26, e.x, e.z, false); if (G.player.hp < was) { G.player.vx = vx + Math.cos(a) * 16; G.player.vz += Math.sin(a) * 16; G.player.vy = 6; G.player.onGround = false; } }
           yield 0;
         }
@@ -312,7 +438,7 @@ export function create_bosses(api) {
       rest(e); e.moveMul = 1;
     },
     *meteors(e) {
-      tell(e, 0.8, 0.85); e.moveMul = 0.4; const P = G.player, n = 7 + e.phase * 4, o = { hex: e.K.hex, tint: e.K.tint, pool: e.aspect === 'molten' };
+      tell(e, 0.8, 0.85); e.moveMul = 0.4; const P = G.player, n = 7 + e.phase * 4, o = { hex: e.K.hex, tint: e.K.tint, pool: e.has('molten') };
       for (let i = 0; i < n; i++) {
         // every third one leads you, the rest fence you in
         const lead = i % 3 === 0, a = rand(0, TAU), d = lead ? 0 : rand(2.5, 9);
@@ -333,7 +459,7 @@ export function create_bosses(api) {
       for (let k = 0, n = e.phase === 1 ? 1 : e.phase; k < n; k++) {
         tell(e, 0.6, 1.1); yield k ? 0.18 : 0.45;
         api.begin_leap(e); while (e.leapT > 0) yield 0;
-        if (e.aspect === 'molten') zone(e.x, e.z, 2.6, 5);
+        if (e.has('molten')) zone(e.x, e.z, 2.6, 5);
         yield 0.22;
       }
       rest(e); yield 0.35;
@@ -356,7 +482,7 @@ export function create_bosses(api) {
       rest(e); e.moveMul = 1; yield 0.3;
     },
     *cage(e) { // a ring of bone around you with two ways out, then the centre drops
-      tell(e, 0.8, 1); const P = G.player, cx = P.x, cz = P.z, gap = Math.floor(rand(0, 10)), o = { hex: e.K.hex, tint: e.K.tint, pool: e.aspect === 'molten' };
+      tell(e, 0.8, 1); const P = G.player, cx = P.x, cz = P.z, gap = Math.floor(rand(0, 10)), o = { hex: e.K.hex, tint: e.K.tint, pool: e.has('molten') };
       for (let i = 0; i < 10; i++) if (i !== gap && i !== (gap + 5) % 10) meteor(cx + Math.cos(i / 10 * TAU) * 5, cz + Math.sin(i / 10 * TAU) * 5, 0.95, 1.9, 18, o);
       yield 0.35; meteor(cx, cz, 1.05, 3.4, 22, o); yield 0.9; rest(e);
     },
@@ -413,8 +539,8 @@ export function create_bosses(api) {
   };
   function draw_lance(e, a, hot) {
     const y = 1.05, cx = Math.cos(a), cz = Math.sin(a), len = G.world.raycast(e.x, e.z, cx, cz, 60), ex = e.x + cx * len, ez = e.z + cz * len, y0 = e.y + e.height * 0.5;
-    if (!hot) { beams.add(e.x, y, e.z, ex, y, ez, 0xff4080, 0.03, 0.01, 1); return len; }
-    beams.add(e.x, y, e.z, ex, y, ez, e.K.hex, 0.03, 0.16, 2); beams.add(e.x, y, e.z, ex, y, ez, 0xffffff, 0.03, 0.05, 2); beams.add(e.x, y0, e.z, e.x + cx, y, e.z + cz, 0xffffff, 0.03, 0.08, 2);
+    if (!hot) { ribs.beam({ x: e.x, y, z: e.z }, { x: ex, y, z: ez }, { hex: 0xff4080, w: 0.06, w1: 0.05, life: 0.035, bright: 0.8 }); return len; }
+    ribs.beam({ x: e.x, y, z: e.z }, { x: ex, y, z: ez }, { hex: e.K.hex, w: 0.55, w1: 0.5, life: 0.035, bright: 1.1 }); beams.add(e.x, y0, e.z, e.x + cx, y, e.z + cz, 0xffffff, 0.03, 0.08, 2);
     for (let i = 0; i < 3; i++) { const q = Math.random() * len; vfx.flash(e.x + cx * q, y, e.z + cz * q, 1.4, e.K.hex, 0.09); }
     vfx.sparks(ex, y, ez, -cx, 0.6, -cz, e.K.tint, 2);
     return len;
@@ -425,7 +551,7 @@ export function create_bosses(api) {
     e.supplyT = (e.supplyT ?? 3) - dt; if (e.supplyT > 0) return;
     e.supplyT = 5;
     const P = G.player, A = G.ammo, inside = (types) => G.pickups.some((p) => !p.taken && types.includes(p.type) && (!e.home || in_rect(e.home, p.x, p.z)));
-    const own = G.weapons.owned, left = A.ripper / 90 + (own.scattergun ? A.shells / 20 : 0) + (own.vulcan ? A.vulcan / 160 : 0) + (own.railgun ? A.slugs / 9 : 0);
+    const own = G.weapons.owned, left = A.ripper / 90 + (own.scattergun ? A.shells / 20 : 0) + (own.vulcan ? A.vulcan / 160 : 0) + (own.railgun ? A.slugs / 9 : 0) + (own.pyre ? A.fuel / 120 : 0);
     if (left < 0.6 && !inside(['ammo'])) { api.toss_near('ammo', P.x, P.z, 3, 6); api.say('THE HALL SPITS OUT AMMO — GRAB IT', 'good', 2200); }
     if (P.hp < 35 && !inside(['medkit']) && (e.medT || 0) < G.time) { e.medT = G.time + 16; api.toss_near('medkit', P.x, P.z, 4, 8); }
   }
@@ -467,6 +593,8 @@ export function create_bosses(api) {
       if (e.stagT <= 0) { e.poise = 0; e.gap = 0.35; audio.play(api.boss_roar(e), 0.6, 1.1); }
       return;
     }
+    e.fightT += dt; signature(e, dt);
+    if (e.fightT > 80 && !e.wrath) { e.wrath = true; audio.play(api.boss_roar(e), 1, 0.7); api.popup_world(e.x, e.y + e.height * 0.8, e.z, 'WRATH', 'red', 1.3, 36); api.say(e.title + ' TIRES OF YOU — IT STRIKES FASTER NOW', 'warn', 3000); G.shake = Math.max(G.shake, 0.6); }
     if (e.poiseT > 0) e.poiseT -= dt; else e.poise = Math.max(0, e.poise - e.poiseMax * 0.12 * dt);
 
     // run the current attack, or walk and pick the next one
@@ -474,7 +602,8 @@ export function create_bosses(api) {
     else if (!e.def.fly) api.update_enemy_ground(e, dt);
     if (e.run) {
       e.waitT -= dt;
-      for (let n = 0; n < 4 && e.run && e.waitT <= 1e-6; n++) { const r = e.run.next(); if (r.done) { e.run = null; e.pose = null; e.gap = [1.15, 0.85, 0.6][e.phase - 1] * (e.asp.cd || 1) * G.diff.cd; } else if (!(r.value > 0)) { e.waitT = 0; break; } else e.waitT += r.value; }
+      for (let n = 0; n < 4 && e.run && e.waitT <= 1e-6; n++) { const r = e.run.next(); if (r.done) { e.run = null; e.pose = null; // deeper keepers string attacks together
+        if (e.combo < 2 && Math.random() < 0.07 * e.lvl + 0.1 * (e.phase - 1)) { e.combo++; e.gap = 0.08; } else { e.combo = 0; e.gap = [1.05, 0.75, 0.5][e.phase - 1] * (e.asp.cd || 1) * G.diff.cd * Math.pow(0.95, e.lvl) * (e.wrath ? 0.6 : 1); } } else if (!(r.value > 0)) { e.waitT = 0; break; } else e.waitT += r.value; }
       if (G.state !== 'playing' || !e.alive || e.deathT > 0) return;
     } else {
       e.gap -= dt;
@@ -502,14 +631,15 @@ export function create_bosses(api) {
   function on_dead(e) {
     if (G.keeper === e) G.keeper = null;
     clear_hazards();
+    audio.set_track(G.level.music); audio.play('triumph', 0.9);
     if (G.mode !== 'campaign') return;
-    unseal(); audio.set_track(G.level.music);
+    unseal();
     api.gate_open(e);
   }
   function tick(dt) {
-    if (arena) { arena.mat.uniforms.t.value += dt; arena.mat.uniforms.k.value = Math.min(1.1, arena.mat.uniforms.k.value + dt * 1.6); }
+    if (arena) { arena.mat.uniforms.t.value += dt * (1 + audio.pulse() * 2.5); arena.mat.uniforms.k.value = Math.min(1.1, arena.mat.uniforms.k.value + dt * 1.6); }
     update_hazards(dt);
   }
 
-  return { plan, raise, start_fight, take, rip, update, tick, clear, meteor, zone, in_rect, KEEPERS, ASPECTS, meteors, get sealed() { return !!arena; } };
+  return { idol, plan, raise, start_fight, take, rip, update, tick, clear, meteor, zone, in_rect, KEEPERS, ASPECTS, meteors, get sealed() { return !!arena; } };
 }

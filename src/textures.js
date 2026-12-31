@@ -1,5 +1,6 @@
 // Procedural pixel textures for HELLGATE — walls, floors, ceilings, lava, glows.
 import * as THREE from 'three';
+import { build_murals, sheet } from './menace.js';
 
 export function make_canvas(w, h) {
   const c = document.createElement('canvas');
@@ -828,21 +829,23 @@ export function build_textures() {
   const wall = {};
   for (const k of Object.keys(wall_canvases)) wall[k] = canvas_texture(wall_canvases[k]);
 
+  const murals = build_murals(wall_canvases, (c) => canvas_texture(c));
+  const grim = (c, kind, seed) => { const t = canvas_texture(sheet(c, 4, seed, kind)); t.userData.span = 4; return t; };
   const floor = {
-    stone: canvas_texture(floor_stone()),
-    metal: canvas_texture(floor_metal()),
-    ash: canvas_texture(floor_ash()),
-    ivory: canvas_texture(floor_ivory()),
-    grate: canvas_texture(floor_grate()),
-    marble: canvas_texture(floor_marble()),
-    glass: canvas_texture(floor_glass()),
+    stone: grim(floor_stone(), 'floor', 522),
+    metal: grim(floor_metal(), 'floor', 516),
+    ash: grim(floor_ash(), 'floor', 430),
+    ivory: grim(floor_ivory(), 'floor', 512),
+    grate: grim(floor_grate(), 'floor', 510),
+    marble: grim(floor_marble(), 'floor', 553),
+    glass: grim(floor_glass(), 'floor', 510),
   };
   const ceil = {
-    rock: canvas_texture(ceil_rock()),
-    metal: canvas_texture(ceil_metal()),
-    flesh: canvas_texture(ceil_flesh()),
-    ribs: canvas_texture(ceil_ribs()),
-    toxic: canvas_texture(ceil_toxic()),
+    rock: grim(ceil_rock(), 'ceil', 483),
+    metal: grim(ceil_metal(), 'ceil', 519),
+    flesh: grim(ceil_flesh(), 'ceil', 512),
+    ribs: grim(ceil_ribs(), 'ceil', 483),
+    toxic: grim(ceil_toxic(), 'ceil', 526),
     star: canvas_texture(ceil_star()),
     void: canvas_texture(ceil_void()),
   };
@@ -863,5 +866,5 @@ export function build_textures() {
     purple: canvas_texture(tex_glow('rgba(250,235,255,1)', 'rgba(180,80,255,0.65)'), { repeat: false, nearest: false }),
   };
   const shadow = canvas_texture(tex_shadow(), { repeat: false, nearest: false });
-  return { wall, floor, ceil, lava, lava_variants, glow, shadow };
+  return { wall, murals, floor, ceil, lava, lava_variants, glow, shadow };
 }

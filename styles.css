@@ -61,6 +61,9 @@ button, input { font-family: inherit; }
 }
 #hud { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
 
+#gunbar { position: absolute; left: calc(50% - 34px); top: calc(50% + 34px); width: 68px; height: 6px; padding: 1px; background: rgba(8,4,3,.7); border: 1px solid rgba(255,220,170,.35); opacity: 0; }
+#gunbar.on { opacity: 1; } #gunbar i { display: block; height: 100%; width: 0; background: #ffb03a; }
+#gunbar.rail i { background: #5aff90; box-shadow: 0 0 6px #5aff90; } #gunbar.hot i { background: #ff5a1e; } #gunbar.jam i { background: #ff2a10; } #gunbar.jam { border-color: #ff2a10; }
 #crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: transform .05s linear; }
 #crosshair i { position: absolute; background: rgba(255,238,205,.82); box-shadow: 0 0 2px rgba(0,0,0,.9); }
 #perf { position: fixed; right: 8px; bottom: 120px; z-index: 50; margin: 0; padding: 6px 8px; font: 12px/1.4 monospace; color: #b6ffb6; background: rgba(0,0,0,.6); pointer-events: none; }
@@ -229,8 +232,10 @@ kbd {
 .settings output { color: #ffcf8a; font-family: 'Press Start 2P'; font-size: 9px; min-width: 42px; }
 .tip { margin: 14px 0 0; font-size: 13px; font-style: italic; color: #a8917e; line-height: 1.5; }
 .menu-foot { margin-top: 26px; max-width: 600px; font-size: 12px; line-height: 1.6; color: #8a7565; }
-#menu .btn-col { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; }
-#menu .btn-col .btn { padding-top: 14px; padding-bottom: 13px; }
+#menu .btn-col { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
+#menu .btn-col .btn { padding: 11px 12px 9px; min-width: 0; font-size: 14px; letter-spacing: 1px; }
+#menu .btn-col .btn-primary { padding: 13px 24px 11px; font-size: 23px; }
+#menu .btn-col { position: sticky; bottom: 0; z-index: 3; margin-top: 14px; padding: 14px 0 16px; background: linear-gradient(180deg, transparent, rgba(8,3,3,.94) 26%); }
 
 #pause, #clear, #dead, #victory {
   justify-content: center; background: radial-gradient(ellipse at center, rgba(20,6,4,.74), rgba(4,2,2,.9));
@@ -513,6 +518,32 @@ kbd {
 /* ---------------- damage numbers, gun card ---------------- */
 .dmgnum { position: absolute; left: 0; top: 0; font-family: 'Anton'; font-size: 20px; color: #ffe9c8; text-shadow: 0 2px 0 #000, 0 0 4px #000; will-change: transform; }
 .dmgnum.crit { color: #ffd84a; } .dmgnum.lucky { color: #ff6ad8; } .dmgnum.burn { color: #ff8a3a; }
+.overlay { position: absolute; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(5,2,2,.86); } .overlay.hidden { display: none; }
+.cx-book { width: min(1080px, 94vw); height: min(720px, 92vh); display: flex; flex-direction: column; padding: 22px 26px 14px; background: linear-gradient(180deg, #1b0f0c, #0c0605); border: 2px solid #6b3420; box-shadow: 0 0 0 5px #0a0403, 0 0 0 7px #3a1a10, 0 30px 90px #000; }
+.cx-head { display: flex; justify-content: space-between; align-items: center; } .cx-head h2 { margin: 0; font: 400 32px 'Black Ops One'; letter-spacing: 3px; color: #ffb03a; text-shadow: 0 3px 0 #4a1a08; }
+#cx-tabs, #pad-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 12px; } #cx-tabs button, #pad-presets button { font: 15px 'Black Ops One'; letter-spacing: 1px; color: #c4a68c; background: #170c09; border: 2px solid #40221a; padding: 7px 12px; cursor: pointer; }
+#cx-tabs button:hover, #pad-presets button:hover { color: #fff; border-color: #ffb03a; } #cx-tabs button.on, #pad-presets button.on { color: #1a0906; background: linear-gradient(180deg, #ffc24a, #e8722a); border-color: #ffe6a8; }
+.cx-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px 1fr; gap: 20px; } #cx-list { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 6px; }
+#cx-list button { --c: #f0dcc4; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex: none; text-align: left; font: 16px 'Black Ops One'; color: var(--c); background: rgba(30,14,10,.6); border: 0; border-left: 4px solid transparent; padding: 9px 12px; cursor: pointer; } #cx-list small { font: 7px 'Press Start 2P'; color: #8d7362; text-transform: uppercase; } #cx-list button:hover { background: #2c1510; } #cx-list button.on { background: #45200f; border-color: #ffb03a; }
+#cx-page { overflow-y: auto; padding: 4px 14px 14px 4px; } #cx-art { display: block; width: 330px; height: 242px; max-width: 100%; margin: 0 auto 10px; image-rendering: pixelated; background: radial-gradient(ellipse at 50% 70%, rgba(255,110,40,.24), transparent 68%); } #cx-art.hidden { display: none; }
+.cx-title { display: flex; align-items: baseline; gap: 14px; border-bottom: 2px solid #4c271a; padding-bottom: 8px; } #cx-name { font: 30px 'Black Ops One'; letter-spacing: 1px; color: #ffd36a; } #cx-kind { font: 8px 'Press Start 2P'; color: #a58570; text-transform: uppercase; }
+#cx-body p { margin: 13px 0; font-size: 18px; line-height: 1.55; color: #f0e2d2; } .cx-h { display: block; font: 400 15px 'Black Ops One'; letter-spacing: 1px; color: #ff9a4a; margin-bottom: 3px; } #cx-body .cx-dim { color: #b39c8a; font-size: 15px; }
+.cx-facts { display: flex; flex-wrap: wrap; gap: 8px; } .cx-fact { background: rgba(0,0,0,.36); border: 1px solid #4c271a; padding: 8px 12px; } .cx-fact i { display: block; font: normal 7px 'Press Start 2P'; color: #a58570; margin-bottom: 6px; } .cx-fact b { font: 400 18px 'Black Ops One'; color: #ffe2b0; }
+.cx-foot { margin-top: 10px; font-size: 13px; color: #9a8472; }
+#pad-status { margin-top: 10px; font: 9px 'Press Start 2P'; color: #9df0b4; } #pad-text { margin: 0 0 10px; font-size: 16px; color: #e8d6c4; } .pad-cols { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: 1.1fr 1fr; gap: 26px; } #pad-diagram svg { width: 100%; max-height: 270px; }
+#pad-diagram .pb circle { fill: #23130f; stroke: #5a3222; stroke-width: 1.6; } #pad-diagram .pb.used circle { stroke: #ffb03a; } #pad-diagram .pb.down circle { fill: #ff6a2a; } #pad-diagram text { font: 7.5px sans-serif; font-weight: 700; fill: #ffe2b0; text-anchor: middle; pointer-events: none; }
+#pad-binds { display: flex; flex-direction: column; gap: 6px; } #pad-binds .bind-row { font-size: 16px; } #pad-sliders label { justify-content: space-between; line-height: 1.5; flex-wrap: nowrap; } #pad-sliders input[type=range] { width: 150px; flex: none; margin-left: auto; } #pad-sliders output { flex: none; text-align: right; } .padfocus { outline: 3px solid #fff !important; outline-offset: 2px; }
+@media (max-width: 760px) { .cx-cols, .pad-cols { grid-template-columns: 1fr; } #cx-list { max-height: 26vh; } }
+#risk { position: absolute; right: 26px; top: 172px; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+#risk i { font: normal 9px 'Press Start 2P'; letter-spacing: 1px; color: #ffd36a; background: rgba(14,7,5,.66); border-right: 3px solid #ffd36a; padding: 6px 9px; text-shadow: 0 2px 0 #000; }
+#risk .w { color: #ff9a6a; border-color: #ff5a2a; } #risk .g { color: #9ffbe4; border-color: #40e0c0; } #risk .p { color: #d9b0ff; border-color: #b060ff; }
+#altarlabel { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); min-width: 260px; padding: 12px 18px; background: rgba(12,5,6,.88); border: 2px solid #c03020; box-shadow: 0 0 24px -4px #ff3a20; text-align: center; }
+#altarlabel b { display: block; font: 400 21px 'Black Ops One'; color: #ff8a5a; } #altarlabel span { display: block; margin: 5px 0; font-size: 15px; color: #ffe9d0; } #altarlabel small { display: block; font: 8px 'Press Start 2P'; color: #ff6a4a; } #altarlabel em { display: block; margin-top: 9px; font-style: normal; font-size: 12px; color: #b8a594; }
+#hud.blindfold #crosshair, #hud.blindfold #waypoint, #hud.blindfold .sb-left .stat:not(.stat-dash) .stat-num { visibility: hidden; }
+#sin-pick { margin-top: 14px; } #sin-row { display: flex; gap: 7px; flex-wrap: wrap; } #sin-desc { margin-top: 7px; font-size: 14px; color: #c9a893; min-height: 20px; }
+.sin-btn { font: 14px 'Black Ops One'; letter-spacing: 1px; color: #a88; background: #140808; border: 2px solid #3a1616; padding: 6px 11px; cursor: pointer; } .sin-btn small { margin-left: 7px; font: 7px 'Press Start 2P'; color: #7d5a50; }
+.sin-btn:hover { border-color: #ff5a3a; color: #fff; } .sin-btn.active { color: #fff; background: linear-gradient(180deg, #b3220f, #5a0d08); border-color: #ff7a5a; box-shadow: 0 0 16px rgba(255,50,20,.45); } .sin-btn.active small { color: #ffd0b0; }
+#dead-note { margin: 8px 0 4px; font: 9px/1.7 'Press Start 2P'; color: #ff8a6a; }
 #gunlabel { --c: #fff; position: absolute; left: 50%; top: 57%; transform: translateX(-50%); min-width: 270px; max-width: 460px; padding: 12px 18px; background: rgba(12,7,8,.88); border: 2px solid var(--c); box-shadow: 0 0 22px -4px var(--c); text-align: center; }
 #gunlabel b { display: block; font-family: 'Black Ops One'; font-weight: 400; font-size: 21px; color: var(--c); }
 #gunlabel small { display: block; margin: 4px 0 8px; font-family: 'Press Start 2P'; font-size: 8px; letter-spacing: 1px; color: #cbb8a4; }
@@ -525,3 +556,5 @@ kbd {
 #hud[data-stage=fight] #levelinfo { visibility: hidden; }
 #gunlabel { left: auto; right: 26px; top: 34%; transform: none; max-width: 330px; }
 @media (max-width: 1250px) { #objective { top: 66px; font-size: 9px; padding: 7px 12px; } }
+.overlay *, .screen, .panel { scrollbar-color: #6b3420 #120a08; scrollbar-width: thin; }
+#menu .kicker { display: none; } #menu .diff-btn { padding-left: 14px; padding-right: 14px; } #menu .blurb { margin-top: 10px; }

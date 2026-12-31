@@ -743,6 +743,19 @@ function icon_slugs() {
   return c;
 }
 
+function icon_fuel() {
+  const c = make_canvas(32, 32), g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 2, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,130,40,0.45)'); gr.addColorStop(1, 'rgba(255,80,20,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  r(g, 8, 8, 16, 21, OUT); r(g, 9, 9, 14, 19, '#a32e16'); r(g, 9, 9, 4, 19, '#e0562a'); r(g, 19, 9, 4, 19, '#5a180c'); r(g, 13, 4, 6, 5, OUT); r(g, 14, 5, 4, 3, '#8d99a5'); r(g, 9, 13, 14, 2, '#ffb03a'); r(g, 9, 24, 14, 2, '#ffb03a');
+  poly(g, [[16, 14], [20, 20], [18, 23], [14, 23], [12, 20]], '#ffb030'); poly(g, [[16, 17], [18, 21], [16, 23], [14, 21]], '#fff2b0');
+  return c;
+}
+function icon_saws() {
+  const c = make_canvas(32, 32), g = c.getContext('2d');
+  for (const [x, y] of [[19, 19], [13, 13]]) { g.fillStyle = OUT; g.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; g.lineTo(x + Math.cos(a) * 12.5, y + Math.sin(a) * 12.5); g.lineTo(x + Math.cos(a + 0.4) * 9, y + Math.sin(a + 0.4) * 9); } g.fill(); g.fillStyle = '#c4ced8'; g.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; g.lineTo(x + Math.cos(a) * 11, y + Math.sin(a) * 11); g.lineTo(x + Math.cos(a + 0.4) * 8.4, y + Math.sin(a + 0.4) * 8.4); } g.fill(); ell(g, x, y, 7, 7, '#6d7a86'); r(g, x - 5, y - 1, 10, 2, '#b01e14'); r(g, x - 1, y - 5, 2, 10, '#b01e14'); ell(g, x, y, 1.8, 1.8, OUT); }
+  return c;
+}
+
 function weapon_icon(kind) {
   const c = make_canvas(40, 32), g = c.getContext('2d');
   const gr = g.createRadialGradient(20, 16, 2, 20, 16, 20);
@@ -777,6 +790,18 @@ function weapon_icon(kind) {
     g.save(); g.translate(20, 17); g.rotate(-0.2);
     r(g, -19, -3, 11, 8, OUT); r(g, -18, -2, 9, 5, '#4a5560'); r(g, -9, -6, 17, 11, OUT); r(g, -8, -5, 15, 8, '#5b6772'); r(g, -8, -5, 15, 2, '#a5b3bf');
     r(g, 7, -4, 13, 5, OUT); r(g, 8, -3, 11, 2, '#8c99a5'); r(g, 17, -6, 2, 4, '#2e353d'); r(g, -4, 4, 6, 9, OUT); r(g, -3, 4, 4, 8, '#c28a2c'); r(g, -5, -2, 6, 2, '#ffb03a');
+    g.restore();
+  } else if (kind === 'Y') {
+    // pyre
+    g.save(); g.translate(20, 17); g.rotate(-0.15);
+    r(g, -19, -2, 10, 7, OUT); r(g, -18, -1, 8, 5, '#5a4a40'); r(g, -10, -7, 15, 13, OUT); r(g, -9, -6, 13, 11, '#4a3a32'); r(g, -7, -3, 7, 5, '#ff7a1e'); r(g, -5, -2, 3, 3, '#ffe08a'); r(g, -8, 6, 11, 6, OUT); r(g, -7, 7, 9, 4, '#b8361a');
+    poly(g, [[4, -6], [16, -9], [19, -4], [13, -1], [19, 3], [16, 7], [4, 4]], OUT); poly(g, [[5, -5], [15, -7], [17, -4], [11, -1], [17, 3], [15, 5], [5, 3]], '#d8c49a'); r(g, 8, -4, 2, 2, '#ff5a14'); for (const x of [13, 16]) { r(g, x, -4, 1, 2, '#fff'); r(g, x, 1, 1, 2, '#fff'); }
+    g.restore();
+  } else if (kind === 'W') {
+    // sawmill
+    g.save(); g.translate(20, 17); g.rotate(-0.12);
+    r(g, -19, -3, 14, 8, OUT); r(g, -18, -2, 12, 5, '#7a4e2a'); r(g, -7, -5, 10, 10, OUT); r(g, -6, -4, 8, 8, '#59636d'); r(g, 2, -8, 14, 3, OUT); r(g, 2, 5, 14, 3, OUT); r(g, 3, -7, 12, 1, '#a5b3bf'); r(g, 3, 6, 12, 1, '#77838f');
+    g.fillStyle = OUT; g.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; g.lineTo(10 + Math.cos(a) * 9.5, Math.sin(a) * 9.5); g.lineTo(10 + Math.cos(a + 0.4) * 7, Math.sin(a + 0.4) * 7); } g.fill(); ell(g, 10, 0, 6.6, 6.6, '#c4ced8'); ell(g, 10, 0, 4, 4, '#6d7a86'); r(g, 7, -1, 6, 2, '#b01e14');
     g.restore();
   } else if (kind === 'T') {
     // thumper
@@ -941,6 +966,141 @@ function wisp_corpse() {
 }
 
 // ============================================================ export
+// ============================================================ keepers of the lower sectors
+// HIVE MATRON: a swollen brood-mother on six legs, sacs full of things that want out
+function matron_frame(mode) {
+  const c = make_canvas(136, 116), g = c.getContext('2d'), attack = mode === 'attack', f = mode === 'walkB' ? 1 : -1;
+  const D = '#241322', M = '#5c2a44', L = '#9a4a5e', H = '#d98a84', A1 = '#4f8a1e', A2 = '#a8f03c', A3 = '#f2ffc0', B = '#efe0b8', BD = '#a08c5e';
+  // back legs, jointed high like a spider's
+  for (const s of [-1, 1]) for (const [kx, ky, fx, i] of [[50, 26, 62, 0], [44, 46, 54, 1], [32, 60, 40, 2]]) {
+    const o = (i % 2 ? f : -f) * 3; curve(g, [[68 + s * 18, 66], [68 + s * kx, ky + o], [68 + s * fx, 110 - i]], 6, i === 1 ? L : M, OUT); poly(g, [[68 + s * (fx - 4), 104], [68 + s * (fx + 4), 104], [68 + s * (fx + 3), 116]], B); ell(g, 68 + s * kx, ky + o, 4.5, 4.5, OUT); ell(g, 68 + s * kx, ky + o, 3, 3, H);
+  }
+  // abdomen
+  oell(g, 68, 74, 34, 33, D, OUT, 3); ell(g, 66, 70, 30, 28, M); ell(g, 60, 60, 19, 14, L); ell(g, 55, 54, 9, 6, H);
+  for (let i = 0; i < 4; i++) curve(g, [[40 + i * 2, 66 + i * 10], [68, 72 + i * 10], [96 - i * 2, 66 + i * 10]], 2, D);
+  // egg sacs, something curled in each
+  for (const [x, y, q] of [[50, 78, 9], [68, 86, 11], [87, 77, 9], [57, 96, 7], [80, 97, 7]]) { oell(g, x, y, q, q + 1, A1, OUT, 2); ell(g, x, y, q - 1.5, q - 1, attack ? A2 : '#7cc22a'); ell(g, x - 2, y - 3, q * 0.4, q * 0.35, A3); curve(g, [[x - 2, y + 3], [x + 2, y + 1], [x + 1, y - 2]], 1.8, '#274a0c'); }
+  // torso and arms: two hooked scythes
+  poly(g, [[52, 58], [84, 58], [79, 32], [57, 32]], OUT); poly(g, [[55, 56], [81, 56], [76, 34], [60, 34]], M); for (let i = 0; i < 3; i++) curve(g, [[60, 40 + i * 6], [68, 43 + i * 6], [76, 40 + i * 6]], 2.4, B, OUT);
+  for (const s of [-1, 1]) {
+    const [ex, ey, hx, hy] = attack ? [68 + s * 34, 18, 68 + s * 22, 2] : [68 + s * 32, 44 + f, 68 + s * 26, 60 + f];
+    limb(g, 68 + s * 13, 38, ex, ey, 6, L, OUT, 2.4); limb(g, ex, ey, hx, hy, 5, M, OUT, 2.4);
+    const up = attack ? -1 : 1; poly(g, [[hx - 4, hy], [hx + 5, hy], [hx - s * 6, hy + up * 26], [hx - s * 14, hy + up * 30]], OUT); poly(g, [[hx - 2, hy], [hx + 3, hy], [hx - s * 7, hy + up * 24], [hx - s * 12, hy + up * 27]], B);
+  }
+  // head: a horned skull split by mandibles, six eyes
+  const y = attack ? 26 : 24;
+  for (const s of [-1, 1]) { curve(g, [[68 + s * 8, y - 6], [68 + s * 18, y - 14], [68 + s * 15, y - 23]], 4, BD, OUT); curve(g, [[68 + s * 5, y - 9], [68 + s * 7, y - 20]], 3, BD, OUT); }
+  poly(g, [[55, y - 8], [62, y - 13], [74, y - 13], [81, y - 8], [79, y + 6], [68, y + 14], [57, y + 6]], OUT); poly(g, [[57, y - 7], [63, y - 11], [73, y - 11], [79, y - 7], [77, y + 5], [68, y + 12], [59, y + 5]], B); poly(g, [[72, y - 11], [79, y - 7], [77, y + 5], [70, y + 11]], BD);
+  for (const s of [-1, 1]) { for (const [ox, oy, q] of [[6, -2, 3.2], [9, 3, 1.8], [3.5, -7, 1.6]]) { ell(g, 68 + s * ox, y + oy, q + 1, q + 1, '#120a10'); ell(g, 68 + s * ox, y + oy, q, q, A2); ell(g, 68 + s * ox - 0.5, y + oy - 0.5, q * 0.45, q * 0.45, A3); } const w = attack ? 9 : 4; curve(g, [[68 + s * 6, y + 8], [68 + s * (w + 5), y + 14], [68 + s * w, y + 21]], 3.4, B, OUT); }
+  if (attack) { ell(g, 68, y + 11, 4.5, 6, '#120a10'); ell(g, 68, y + 12, 2.5, 4, A2); } r(g, 67, y + 16, 1, 8, A2); r(g, 71, y + 15, 1, 5, A2);
+  return c;
+}
+function matron_corpse() {
+  const c = make_canvas(124, 58), g = c.getContext('2d');
+  ell(g, 62, 49, 56, 8, 'rgba(90,150,30,0.65)'); oell(g, 62, 38, 34, 15, '#5c2a44'); ell(g, 54, 33, 18, 7, '#9a4a5e');
+  for (const s of [-1, 1]) for (const i of [0, 1, 2]) curve(g, [[62 + s * 24, 38], [62 + s * (34 + i * 7), 14 + i * 6], [62 + s * (30 + i * 9), 24 + i * 7]], 4, i % 2 ? '#9a4a5e' : '#5c2a44', OUT);
+  for (const [x, y] of [[48, 42], [66, 45], [80, 41]]) { oell(g, x, y, 7, 6, '#4f8a1e'); poly(g, [[x - 5, y - 2], [x, y + 2], [x + 5, y - 3], [x + 2, y - 6]], '#16240a'); }
+  poly(g, [[96, 34], [112, 34], [114, 46], [104, 53], [94, 46]], OUT); poly(g, [[98, 36], [110, 36], [112, 45], [104, 51], [96, 45]], '#efe0b8'); r(g, 99, 40, 4, 3, '#120a10'); r(g, 106, 40, 4, 3, '#120a10');
+  return c;
+}
+// IRON JUDGE: a hooded executioner behind a door-sized shield
+function judge_frame(mode) {
+  const c = make_canvas(120, 126), g = c.getContext('2d'), attack = mode === 'attack', o = mode === 'walkB' ? 4 : -4;
+  const K = '#15171c', D = '#2b3038', M = '#545e6b', L = '#93a1b1', H = '#dbe6f0', R1 = '#7a120c', R2 = '#c62a18', E = '#ff4a1e', E2 = '#ffe08a', G1 = '#c99a3a', C = '#3a1212';
+  // robe and boots
+  for (const s of [-1, 1]) { const x = 64 + s * 13 + (s < 0 ? o : -o); limb(g, 64 + s * 10, 84, x, 112, 11, D, OUT, 2.4); r(g, x - 11, 112, 23, 12, OUT); r(g, x - 9, 113, 19, 9, M); r(g, x - 9, 113, 19, 2, L); for (const t of [-6, 0, 6]) poly(g, [[x + t - 2, 121], [x + t + 1, 126], [x + t + 4, 121]], H); }
+  poly(g, [[40, 50], [88, 50], [96, 100], [86, 94], [76, 106], [64, 96], [52, 106], [43, 94], [33, 100]], OUT); poly(g, [[43, 52], [85, 52], [92, 95], [85, 90], [76, 101], [64, 91], [52, 101], [43, 90], [37, 95]], R1); poly(g, [[58, 52], [70, 52], [73, 92], [64, 86], [55, 92]], R2);
+  // plate chest with rivets and a chained scale
+  poly(g, [[40, 40], [88, 40], [92, 58], [80, 74], [48, 74], [36, 58]], OUT); poly(g, [[43, 42], [85, 42], [89, 57], [78, 71], [50, 71], [39, 57]], M); poly(g, [[43, 42], [64, 42], [60, 71], [50, 71], [39, 57]], L); poly(g, [[62, 42], [66, 42], [66, 71], [62, 71]], K);
+  for (const [x, y] of [[46, 47], [82, 47], [48, 64], [80, 64]]) { ell(g, x, y, 2, 2, K); ell(g, x - 0.5, y - 0.5, 1, 1, H); }
+  curve(g, [[52, 54], [64, 50], [76, 54]], 2, G1, OUT); for (const x of [52, 76]) { r(g, x - 1, 54, 1, 6, G1); poly(g, [[x - 5, 60], [x + 5, 60], [x, 65]], G1); }
+  // pauldrons with spikes
+  for (const s of [-1, 1]) { const x = 64 + s * 31; oell(g, x, 44, 13, 11, D, OUT, 2.4); ell(g, x - 2, 41, 9, 6, M); for (const t of [-7, 0, 7]) poly(g, [[x + t - 3, 36], [x + t + s * 2, 22 + Math.abs(t) * 0.6], [x + t + 3, 36]], H); }
+  // hood and iron mask: one burning slit
+  const y = attack ? 24 : 27;
+  poly(g, [[64, y - 27], [82, y - 8], [86, y + 18], [42, y + 18], [46, y - 8]], OUT); poly(g, [[64, y - 23], [79, y - 7], [82, y + 16], [46, y + 16], [49, y - 7]], C); poly(g, [[64, y - 23], [68, y - 12], [60, y - 12]], R1);
+  poly(g, [[52, y - 8], [76, y - 8], [77, y + 8], [70, y + 17], [58, y + 17], [51, y + 8]], K); poly(g, [[54, y - 6], [74, y - 6], [75, y + 7], [69, y + 15], [59, y + 15], [53, y + 7]], L); poly(g, [[66, y - 6], [74, y - 6], [75, y + 7], [69, y + 15], [66, y + 15]], M);
+  r(g, 54, y - 1, 20, 6, K); r(g, 56, y, 16, 4, E); r(g, 58, y + 1, 5, 2, E2); r(g, 66, y + 1, 5, 2, E2); for (let i = 0; i < 4; i++) r(g, 58 + i * 4, y + 8, 1, 6, K);
+  // right arm: a guillotine blade on a pole
+  if (attack) { limb(g, 94, 44, 104, 26, 9, D, OUT, 2.4); limb(g, 104, 26, 96, 10, 8, M, OUT, 2.4); limb(g, 116, 30, 72, 4, 4, '#5a3a20', OUT, 2); poly(g, [[62, -2], [94, 2], [86, 22], [56, 12]], OUT); poly(g, [[65, 0], [91, 4], [84, 19], [59, 10]], L); poly(g, [[84, 19], [59, 10], [60, 7], [86, 15]], R2); }
+  else { limb(g, 95, 46, 106, 66, 9, D, OUT, 2.4); limb(g, 106, 66, 104, 80, 8, M, OUT, 2.4); limb(g, 105, 104, 105, 22, 4, '#5a3a20', OUT, 2); poly(g, [[92, 8], [119, 8], [119, 34], [92, 24]], OUT); poly(g, [[94, 10], [117, 10], [117, 31], [94, 22]], L); poly(g, [[94, 22], [117, 31], [117, 27], [94, 18]], R2); }
+  // left arm: the shield, a door with a screaming face
+  const sx = attack ? 18 : 24, sy = attack ? 74 : 68;
+  poly(g, [[sx - 20, sy - 32], [sx + 20, sy - 32], [sx + 22, sy + 24], [sx, sy + 44], [sx - 22, sy + 24]], OUT); poly(g, [[sx - 17, sy - 29], [sx + 17, sy - 29], [sx + 19, sy + 22], [sx, sy + 40], [sx - 19, sy + 22]], D); poly(g, [[sx - 13, sy - 25], [sx + 13, sy - 25], [sx + 15, sy + 20], [sx, sy + 34], [sx - 15, sy + 20]], M); poly(g, [[sx - 13, sy - 25], [sx, sy - 25], [sx - 4, sy + 30], [sx - 15, sy + 20]], L);
+  poly(g, [[sx - 10, sy - 10], [sx - 2, sy - 6], [sx - 3, sy], [sx - 9, sy - 2]], K); poly(g, [[sx + 10, sy - 10], [sx + 2, sy - 6], [sx + 3, sy], [sx + 9, sy - 2]], K); r(g, sx - 7, sy - 6, 3, 2, E); r(g, sx + 4, sy - 6, 3, 2, E); ell(g, sx, sy + 12, 7, 10, K); ell(g, sx, sy + 15, 4, 6, R1); for (const t of [-4, 0, 4]) { poly(g, [[sx + t - 1.5, sy + 3], [sx + t, sy + 8], [sx + t + 1.5, sy + 3]], H); poly(g, [[sx + t - 1.5, sy + 21], [sx + t, sy + 17], [sx + t + 1.5, sy + 21]], H); }
+  for (const [x, yy] of [[-13, -27], [13, -27], [-16, 20], [16, 20]]) ell(g, sx + x, sy + yy, 1.8, 1.8, G1);
+  return c;
+}
+function judge_corpse() {
+  const c = make_canvas(116, 54), g = c.getContext('2d');
+  ell(g, 58, 46, 52, 7, 'rgba(110,14,8,0.7)'); poly(g, [[14, 40], [40, 24], [86, 26], [100, 42], [70, 50], [30, 50]], OUT); poly(g, [[18, 40], [41, 27], [84, 29], [95, 41], [70, 47], [31, 47]], '#7a120c');
+  poly(g, [[44, 28], [74, 26], [80, 40], [50, 44]], OUT); poly(g, [[47, 30], [72, 28], [77, 38], [52, 41]], '#93a1b1'); poly(g, [[84, 24], [102, 26], [106, 42], [90, 46], [80, 36]], OUT); poly(g, [[86, 27], [100, 29], [103, 40], [90, 43], [83, 35]], '#545e6b'); r(g, 87, 33, 14, 3, '#1a0a08');
+  poly(g, [[4, 22], [30, 14], [40, 34], [20, 48], [6, 42]], OUT); poly(g, [[7, 24], [29, 17], [37, 33], [20, 45], [9, 40]], '#545e6b'); ell(g, 20, 33, 5, 6, '#15171c');
+  return c;
+}
+// what keepers hide behind
+function tomb_frame(mode) {
+  const c = make_canvas(56, 76), g = c.getContext('2d'), k = mode === 'walkB' ? 1 : 0;
+  poly(g, [[4, 76], [6, 26], [16, 8], [40, 8], [50, 26], [52, 76]], OUT); poly(g, [[7, 74], [9, 27], [18, 11], [38, 11], [47, 27], [49, 74]], '#565a66'); poly(g, [[9, 27], [18, 11], [30, 11], [22, 30], [18, 74], [7, 74]], '#8d93a3');
+  for (const [x, y] of [[14, 44], [38, 36], [34, 60]]) curve(g, [[x, y], [x + 4, y + 6], [x + 1, y + 12]], 1.4, '#2a2c34');
+  ell(g, 28, 36, 13, 14, OUT); ell(g, 28, 35, 11, 12, '#f4ebcf'); ell(g, 32, 37, 7, 9, '#d9cba6'); ell(g, 23, 35, 3.6, 4, '#16141a'); ell(g, 33, 35, 3.6, 4, '#16141a'); ell(g, 23, 35, 2, 2.2, k ? '#eaffff' : '#7fe0ff'); ell(g, 33, 35, 2, 2.2, k ? '#eaffff' : '#7fe0ff'); poly(g, [[28, 39], [26, 43], [30, 43]], '#16141a'); for (let i = 0; i < 5; i++) r(g, 21 + i * 3, 46, 2, 5, '#f4ebcf');
+  curve(g, [[8, 60], [20, 54], [36, 56], [48, 50]], 2.6, '#d9cba6', OUT); for (const x of [12, 24, 36, 44]) poly(g, [[x - 3, 8 + (x % 5)], [x, -2 + (x % 7)], [x + 3, 9]], '#d9cba6');
+  return c;
+}
+function eye_frame(mode) {
+  const c = make_canvas(64, 56), g = c.getContext('2d'), a = mode === 'attack', f = mode === 'walkB' ? 5 : 0;
+  for (const s of [-1, 1]) { poly(g, [[32 + s * 10, 26], [32 + s * 30, 8 + f], [32 + s * 27, 22 + f], [32 + s * 31, 28 + f], [32 + s * 24, 32], [32 + s * 26, 42 - f], [32 + s * 10, 36]], OUT); poly(g, [[32 + s * 12, 27], [32 + s * 27, 12 + f], [32 + s * 24, 23 + f], [32 + s * 27, 28 + f], [32 + s * 20, 31], [32 + s * 22, 38 - f], [32 + s * 11, 34]], '#4d2b7a'); }
+  oell(g, 32, 30, 15, 15, '#f3e4ff', OUT, 2.4); for (let i = 0; i < 6; i++) { const q = i * 1.05; curve(g, [[32 + Math.cos(q) * 14, 30 + Math.sin(q) * 14], [32 + Math.cos(q + 0.2) * 9, 30 + Math.sin(q + 0.2) * 9]], 1.2, '#c0304a'); }
+  ell(g, 32, 30, 8.5, 8.5, '#6a1fb0'); ell(g, 32, 30, 6, 6, a ? '#ffe0ff' : '#b06bff'); ell(g, 32, 30, a ? 1.6 : 2.6, 6, '#120a1e'); ell(g, 29, 27, 1.8, 1.8, '#fff'); poly(g, [[16, 26], [32, a ? 10 : 15], [48, 26], [32, a ? 14 : 21]], '#2a1744');
+  for (const t of [-6, 0, 6]) curve(g, [[32 + t, 45], [32 + t * 1.3, 51 + (f ? 2 : 0)]], 2, '#c0304a', OUT);
+  return c;
+}
+function egg_frame(mode) {
+  const c = make_canvas(44, 48), g = c.getContext('2d'), k = mode === 'walkB' ? 2 : 0;
+  for (const s of [-1, 0, 1]) curve(g, [[22 + s * 8, 40], [22 + s * 18, 46]], 4, '#5c2a44', OUT);
+  oell(g, 22, 26 - k / 2, 14 + k / 2, 18 + k / 2, '#4f8a1e', OUT, 2.2); ell(g, 22, 26, 11.5 + k / 2, 15, k ? '#a8f03c' : '#7cc22a'); ell(g, 17, 18, 4, 5, '#f2ffc0');
+  curve(g, [[19, 34], [27, 32], [28, 24], [21, 22], [20, 27]], 3.6, '#274a0c'); ell(g, 26, 23, 1.5, 1.5, '#ff4a1e'); curve(g, [[12, 38], [14, 28], [11, 20]], 1.6, '#5c2a44'); curve(g, [[33, 36], [31, 28], [34, 18]], 1.6, '#5c2a44');
+  return c;
+}
+function rubble_corpse(col) { const c = make_canvas(60, 26), g = c.getContext('2d'); ell(g, 30, 20, 27, 5, 'rgba(10,6,8,0.6)'); for (let i = 0; i < 8; i++) { const x = 7 + i * 6, y = 14 - (i % 3) * 3; poly(g, [[x - 5, 22], [x - 3, y], [x + 4, y - 2], [x + 7, 22]], OUT); poly(g, [[x - 3, 21], [x - 2, y + 2], [x + 3, y], [x + 5, 21]], col[i % col.length]); } return c; }
+
+// ============================================================ altars, the Collector, remnants
+function altar_icon(kind) {
+  const c = make_canvas(80, 80), g = c.getContext('2d'), A = { gun: ['#ff8a3a', '#ffd08a'], fury: ['#ff2a1a', '#ff9a6a'], bones: ['#e8d8a0', '#ffffff'], curse: ['#9a40e0', '#e0b0ff'] }[kind];
+  poly(g, [[10, 80], [14, 62], [66, 62], [70, 80]], OUT); poly(g, [[13, 79], [17, 64], [63, 64], [67, 79]], '#3a3038'); r(g, 17, 64, 46, 3, '#6a5a66');
+  poly(g, [[20, 64], [24, 40], [56, 40], [60, 64]], OUT); poly(g, [[23, 63], [27, 42], [53, 42], [57, 63]], '#4a3e48'); poly(g, [[23, 63], [27, 42], [36, 42], [33, 63]], '#6a5a66');
+  // a screaming face in the stone
+  ell(g, 40, 52, 9, 10, '#1a1216'); ell(g, 36, 49, 2.4, 3, A[0]); ell(g, 44, 49, 2.4, 3, A[0]); ell(g, 40, 57, 3.4, 4.5, '#050304'); for (const x of [38, 41]) r(g, x, 54, 1, 2, '#efe0b8');
+  poly(g, [[12, 42], [18, 32], [62, 32], [68, 42]], OUT); poly(g, [[15, 41], [20, 34], [60, 34], [65, 41]], '#5a4c58'); r(g, 20, 34, 40, 2, '#8a7888');
+  for (const [x, h] of [[22, 16], [34, 9], [47, 20], [58, 12]]) { r(g, x, 38, 3, h, '#7a0e0a'); ell(g, x + 1.5, 38 + h, 2.2, 2.8, '#b01810'); }
+  for (const s of [-1, 1]) curve(g, [[40 + s * 24, 34], [40 + s * 33, 24], [40 + s * 27, 10]], 5, '#cdb98a', OUT);
+  for (const s of [-1, 1]) { r(g, 40 + s * 21 - 2, 26, 5, 8, '#efe0b8'); poly(g, [[40 + s * 21 - 2, 26], [40 + s * 21 + 0.5, 17], [40 + s * 21 + 3, 26]], '#ffb030'); }
+  if (kind === 'gun') { r(g, 26, 20, 26, 7, OUT); r(g, 27, 21, 24, 5, '#93a1b1'); r(g, 44, 17, 12, 4, OUT); r(g, 45, 18, 11, 2, '#c4ced8'); poly(g, [[28, 26], [35, 26], [32, 33], [26, 33]], OUT); poly(g, [[29, 26], [34, 26], [31, 32], [28, 32]], '#8a5632'); }
+  else if (kind === 'fury') { poly(g, [[40, 2], [50, 16], [47, 30], [33, 30], [30, 16]], OUT); poly(g, [[40, 5], [48, 17], [45, 29], [35, 29], [32, 17]], A[0]); poly(g, [[40, 14], [44, 22], [41, 29], [38, 29], [36, 22]], '#ffe08a'); }
+  else if (kind === 'bones') { for (const [x, y, q] of [[28, 20, 0.3], [44, 17, -0.2]]) { g.save(); g.translate(x + 5, y + 5); g.rotate(q); r(g, -7, -7, 14, 14, OUT); r(g, -6, -6, 12, 12, '#f4ebcf'); r(g, -6, 3, 12, 3, '#b8a67c'); for (const [a, b] of [[-3, -3], [2, 1], [-1, -1]]) r(g, a, b, 2, 2, '#7a120c'); g.restore(); } }
+  else { oell(g, 40, 18, 11, 11, '#2a1744', OUT, 2); ell(g, 40, 18, 7, 7, A[0]); ell(g, 40, 18, 2, 6, '#120a1e'); for (let i = 0; i < 5; i++) { const x = 30 + i * 5; poly(g, [[x - 2, 9], [x, 1 + Math.abs(i - 2)], [x + 2, 9]], '#d9b45a'); } }
+  return c;
+}
+function collector_icon(near) {
+  const c = make_canvas(96, 128), g = c.getContext('2d'), G1 = '#40ffd0', G2 = '#d8fff4';
+  poly(g, [[48, 4], [66, 18], [72, 44], [84, 70], [80, 112], [70, 100], [62, 126], [52, 106], [42, 128], [34, 104], [22, 118], [14, 72], [24, 44], [30, 18]], OUT);
+  poly(g, [[48, 8], [63, 20], [69, 46], [80, 71], [77, 104], [70, 94], [62, 119], [52, 100], [42, 121], [34, 97], [24, 110], [18, 72], [27, 45], [33, 20]], '#14202a'); poly(g, [[48, 8], [38, 22], [34, 50], [28, 74], [30, 98], [24, 110], [18, 72], [27, 45], [33, 20]], '#24404a');
+  for (const [x, y, l] of [[40, 70, 30], [52, 64, 36], [62, 74, 26]]) curve(g, [[x, y], [x + 1, y + l]], 1.6, '#0a1218');
+  // hood: only teeth and eyes
+  poly(g, [[48, 12], [60, 24], [60, 42], [48, 52], [36, 42], [36, 24]], '#040608'); for (const s of [-1, 1]) { ell(g, 48 + s * 5.5, 29, near ? 3.4 : 2.4, near ? 4 : 2.6, G1); ell(g, 48 + s * 5.5, 29, 1.2, 1.4, G2); }
+  const my = near ? 44 : 40; ell(g, 48, my, 8, near ? 8 : 3, '#1a0406'); for (let i = 0; i < 6; i++) { const x = 42 + i * 2.4; poly(g, [[x - 1, my - (near ? 7 : 3)], [x, my - (near ? 1 : 0)], [x + 1.2, my - (near ? 7 : 3)]], '#efe0b8'); poly(g, [[x - 1, my + (near ? 7 : 3)], [x, my + 1], [x + 1.2, my + (near ? 7 : 3)]], '#efe0b8'); }
+  // arms: ledger-chain and lantern
+  const ax = near ? 6 : 14, ay = near ? 40 : 66; limb(g, 28, 48, ax + 6, ay - 4, 5, '#24404a', OUT, 2.4); for (let i = 0; i < 4; i++) limb(g, ax + 5, ay, ax - 3 + i * 5, ay + 13 - (i % 2) * 2, 1.6, '#cfd8c8', OUT, 1.2);
+  limb(g, 69, 50, 82, 60, 5, '#24404a', OUT, 2.4); curve(g, [[82, 60], [84, 70]], 2, '#c99a3a', OUT); poly(g, [[76, 70], [92, 70], [90, 90], [78, 90]], OUT); poly(g, [[78, 72], [90, 72], [88, 88], [80, 88]], '#c99a3a'); poly(g, [[80, 74], [88, 74], [87, 86], [81, 86]], G1); ell(g, 84, 80, 2.4, 3.6, G2);
+  for (let i = 0; i < 6; i++) { ell(g, 30 + i * 6, 58 + Math.sin(i) * 3 + 4, 3, 3, OUT); ell(g, 30 + i * 6, 58 + Math.sin(i) * 3 + 4, 1.8, 1.8, i % 2 ? '#c99a3a' : '#efe0b8'); }
+  return c;
+}
+function remnant_icon() {
+  const c = make_canvas(44, 56), g = c.getContext('2d'), gr = g.createRadialGradient(22, 28, 2, 22, 28, 26); gr.addColorStop(0, 'rgba(140,255,230,0.7)'); gr.addColorStop(1, 'rgba(40,220,190,0)'); g.fillStyle = gr; g.fillRect(0, 0, 44, 56);
+  poly(g, [[22, 4], [34, 20], [32, 40], [36, 54], [26, 46], [20, 55], [14, 46], [8, 52], [12, 38], [10, 20]], 'rgba(150,255,232,0.75)'); poly(g, [[22, 9], [30, 21], [28, 38], [22, 44], [15, 38], [14, 21]], '#e8fffa'); ell(g, 18, 23, 2.6, 3.6, '#0a3a34'); ell(g, 26, 23, 2.6, 3.6, '#0a3a34'); ell(g, 22, 32, 2.8, 4, '#0a3a34'); return c;
+}
+export function build_risk_art() { return { altar: Object.fromEntries(['gun', 'fury', 'bones', 'curse'].map((k) => [k, sprite_tex(altar_icon(k))])), collector: [sprite_tex(collector_icon(false)), sprite_tex(collector_icon(true))], remnant: sprite_tex(remnant_icon()) }; }
+
 function frame_set(fn, name) {
   return {
     walkA: sprite_tex(fn('walkA')),
@@ -957,6 +1117,11 @@ export function build_enemy_art() {
     tyrant: { frames: frame_set(tyrant_frame), corpse: sprite_tex(tyrant_corpse()) },
     warden: { frames: frame_set(warden_frame), corpse: sprite_tex(warden_corpse()) },
     seraph: { frames: frame_set(seraph_frame), corpse: sprite_tex(seraph_corpse()) },
+    matron: { frames: frame_set(matron_frame), corpse: sprite_tex(matron_corpse()) },
+    judge: { frames: frame_set(judge_frame), corpse: sprite_tex(judge_corpse()) },
+    tomb: { frames: frame_set(tomb_frame), corpse: sprite_tex(rubble_corpse(['#565a66', '#8d93a3', '#d9cba6'])) },
+    eye: { frames: frame_set(eye_frame), corpse: sprite_tex(rubble_corpse(['#4d2b7a', '#f3e4ff', '#c0304a'])) },
+    egg: { frames: frame_set(egg_frame), corpse: sprite_tex(rubble_corpse(['#4f8a1e', '#5c2a44', '#7cc22a'])) },
     hound: { frames: frame_set(hound_frame), corpse: sprite_tex(hound_corpse()) },
     wisp: { frames: frame_set(wisp_frame), corpse: sprite_tex(wisp_corpse()) },
   };
@@ -981,5 +1146,6 @@ export function build_pickup_art() {
     railgun: { tex: mk(weapon_icon('J')), w: 2.4 },
     bouncer: { tex: mk(weapon_icon('B')), w: 2.2 },
     slugs: { tex: mk(icon_slugs()), w: 1.45 },
+    pyre: { tex: mk(weapon_icon('Y')), w: 2.3 }, sawmill: { tex: mk(weapon_icon('W')), w: 2.3 }, fuel: { tex: mk(icon_fuel()), w: 1.45 }, saws: { tex: mk(icon_saws()), w: 1.4 },
   };
 }

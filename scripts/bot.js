@@ -86,7 +86,7 @@ window.bot = async function bot({ diff = 'slayer', runs = 1, skill = 0.5, maxDea
         if (up && !foe) g.do_jump();
         // guns, after a reaction delay
         if (tgt) {
-          const best = fd < 9 && A.shells > 0 && owned.scattergun ? 'scattergun' : foe && (foe.def.boss || foe.type === 'brute') && A.slugs > 0 && owned.railgun ? 'railgun' : A.vulcan > 0 && owned.vulcan ? 'vulcan' : A.ripper > 0 ? 'ripper' : A.shells > 0 && owned.scattergun ? 'scattergun' : 'ripper';
+          const best = fd < 6.5 && A.fuel > 0 && owned.pyre ? 'pyre' : fd < 9 && A.shells > 0 && owned.scattergun ? 'scattergun' : foe && (foe.def.boss || foe.type === 'brute') && A.slugs > 0 && owned.railgun ? 'railgun' : A.vulcan > 0 && owned.vulcan ? 'vulcan' : A.ripper > 0 ? 'ripper' : A.shells > 0 && owned.scattergun ? 'scattergun' : 'ripper';
           if (G.weapons.primary !== best && Math.random() < 0.3) g.select_primary(best);
           if (aimT > 0.45 - skill * 0.3 && Math.abs(turn) < 0.2) { g.set_mouse(tick % 12 === 1 || g.WEAPONS[G.weapons.primary].auto, foe && fd > 7 && (foe.def.boss || foe.type === 'brute') && Math.random() < 0.25); }
         }
@@ -106,7 +106,7 @@ window.bot = async function bot({ diff = 'slayer', runs = 1, skill = 0.5, maxDea
       }
       prevHp = P.hp;
       if (row.time > limit) { row.stuck = [Math.round(P.x), Math.round(P.z), G.sector.tithe + '/' + G.sector.need, G.sector.stage]; rows.push(row); break; }
-      if (tick % 600 === 0) await new Promise((r) => setTimeout(r));
+      if (tick % 600 === 0) await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); }); // timers crawl in a hidden tab, messages do not
     }
     clear_keys();
   }

@@ -10,6 +10,12 @@ Done = Playwright smoke passes with zero console errors, screenshot in `docs/scr
 
 ## Roadmap (2026-12-31)
 
+### v6 pass: Grimoire, keepers, risk, controller, murals, score
+- **Done:** nine guns that behave differently, five keepers with one rule each, sins, altars, wagers, the Collector, five difficulties, the Grimoire, the controller screen, wall murals, 12 songs.
+- **Bot (imperfect aim, no learning):** GRUNT finishes. SLAYER finished 1 of the last 3 runs and stopped at sector 6 in the others (Ironbound Tyrant). BERSERK 3-6, IRON SOUL up to 7, NIGHTMARE 2-3. Endless ran to wave 35 with no errors. The Bone Warden was the outlier and was softened.
+- **Check by hand:** the pad on real hardware (tested with a simulated one), the mix of the new songs against the guns, whether late SLAYER keepers feel cruel or unfair, whether aim assist is too sticky.
+- **Next:** a melee slot, secret rooms, more murals per sector.
+
 ### v5 pass: gatekeepers, rolled guns, omens
 - **Done:** gate flow (tithe, sealed arena, keeper, hold to descend), three keepers with phases and stagger, retry at the gate, damage rolls, 13 gun traits in three rarities, breeds, omens, themes, campaign pacts, jump pads, glow pass, bullet holes. Code: `src/boss.js`, `src/guns.js`, `src/post.js`.
 - **Fixed on the way:** you could be sealed in with no ammo (the arena now resupplies); the first keeper dropped no gun because Ripper and Thumper had no pickup art.

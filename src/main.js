@@ -13,6 +13,10 @@ import { generate_level, level_seed } from './gen.js';
 import { RARITY, roll_mod, mod_score, mod_text, apply_mod } from './guns.js';
 import { create_bosses } from './boss.js';
 import { Post, BulletHoles } from './post.js';
+import { create_risk, SINS } from './risk.js';
+import { create_codex } from './codex.js';
+import { create_pad } from './pad.js';
+import { Ribbons, arc, build_projectile_art, draw_saw, MUZZLES } from './gunfx.js';
 
 // ------------------------------------------------------------------ helpers
 const $ = (id) => document.getElementById(id);
@@ -52,18 +56,30 @@ const PLAYER = {
   gravity: 27, jumpV: 8.6, step: 0.6, dashStep: 1.2, dashSpeed: 34, dashTime: 0.16, dashCharges: 2, dashRecharge: 1.5, dashKillShave: 0.4,
   maxHp: 100, maxArmor: 100, lavaDps: 20, baseFov: 76,
 };
-// Every gun owns its own ammo pool now: ripper rounds, vulcan belts, shells, rockets, cells.
-const AMMO_CAP = { ripper: 180, vulcan: 300, shells: 80, rockets: 40, cells: 120, slugs: 30 };
+const AMMO_CAP = { ripper: 180, vulcan: 300, shells: 80, rockets: 40, cells: 120, slugs: 30, fuel: 240, saws: 4 };
+// the crate that feeds each gun
+const AMMO_CRATE = { ripper: 'ammo', scattergun: 'shells', vulcan: 'belt', railgun: 'slugs', pyre: 'fuel', thumper: 'rockets', bouncer: 'rockets', nova: 'cells', sawmill: 'saws' };
 
 // rate in seconds between shots; pellets/spread in radians from aim cone.
 const WEAPONS = {
-  ripper: { id: 'ripper', name: 'RIPPER', cat: 'primary', ammo: 'ripper', label: 'RIP ROUNDS', rate: 0.092, auto: true, dmg: 15, pellets: 1, spread: 0.012, kick: 0.011, sfx: 'ripper', vol: 0.8, alert: 12, tracer: 0xffe08a, flash: 'bullet' },
-  scattergun: { id: 'scattergun', name: 'SCATTERGUN', cat: 'primary', ammo: 'shells', label: 'SHELLS', rate: 0.8, auto: false, dmg: 11, pellets: 9, spread: 0.105, kick: 0.058, sfx: 'scatter', vol: 1.0, alert: 26, tracer: 0xffc46a, flash: 'double', range: 50 },
-  vulcan: { id: 'vulcan', name: 'VULCAN', cat: 'primary', ammo: 'vulcan', label: 'VULCAN BELT', rate: 0.048, auto: true, dmg: 9, pellets: 1, spread: 0.03, kick: 0.008, sfx: 'vulcan', vol: 0.62, alert: 15, tracer: 0xffdc8a, flash: 'minigun', spinup: 0.34 },
-  railgun: { id: 'railgun', name: 'RAILGUN', cat: 'primary', ammo: 'slugs', label: 'SLUGS', rate: 1.0, auto: false, dmg: 90, pellets: 1, spread: 0, crit: 2, pierce: 7, kick: 0.085, sfx: 'rail', vol: 1.0, alert: 30, tracer: 0x9dffb0, flash: 'rail', range: 90 },
-  thumper: { id: 'thumper', name: 'THUMPER', cat: 'secondary', ammo: 'rockets', label: 'ROCKETS', rate: 0.9, auto: false, kick: 0.07, sfx: 'thump', vol: 1.0, alert: 28, flash: 'thump', fire: 'rocket' },
-  nova: { id: 'nova', name: 'NOVA LANCE', cat: 'secondary', ammo: 'cells', label: 'CELLS', rate: 1.12, auto: false, dmg: 165, kick: 0.095, sfx: 'nova', vol: 1.0, alert: 34, flash: 'nova', fire: 'nova' },
-  bouncer: { id: 'bouncer', name: 'HELLBOUNCER', cat: 'secondary', ammo: 'rockets', label: 'ROCKETS', rate: 0.62, auto: false, dmg: 95, kick: 0.05, sfx: 'thump', vol: 0.8, alert: 20, flash: 'thump', fire: 'grenade' },
+  // each hit tears a little: enough tears and the wound bursts
+  ripper: { id: 'ripper', name: 'RIPPER', cat: 'primary', ammo: 'ripper', label: 'RIP ROUNDS', rate: 0.085, auto: true, dmg: 13, pellets: 1, spread: 0.012, kick: 0.011, sfx: 'ripper', vol: 0.8, alert: 12, tracer: 0xff7a38, flash: 'bullet', shred: 9 },
+  // a wall of lead that throws bodies, and you if your feet are off the ground
+  scattergun: { id: 'scattergun', name: 'SCATTERGUN', cat: 'primary', ammo: 'shells', label: 'SHELLS', rate: 0.86, auto: false, dmg: 10, pellets: 12, spread: 0.115, kick: 0.085, sfx: 'scatter', vol: 1.0, alert: 26, tracer: 0xffb040, flash: 'double', range: 50 },
+  // slow to start, unstoppable once turning, and it cooks itself
+  vulcan: { id: 'vulcan', name: 'VULCAN', cat: 'primary', ammo: 'vulcan', label: 'VULCAN BELT', rate: 0.034, auto: true, dmg: 10, pellets: 1, spread: 0.036, kick: 0.007, sfx: 'vulcan', vol: 0.62, alert: 15, tracer: 0xffe060, flash: 'minigun', spinup: 0.3 },
+  // hold to charge. A full charge does not care about walls
+  railgun: { id: 'railgun', name: 'RAILGUN', cat: 'primary', ammo: 'slugs', label: 'SLUGS', rate: 0.6, auto: false, dmg: 140, pellets: 1, spread: 0, crit: 2, pierce: 12, kick: 0.1, sfx: 'rail', vol: 1.0, alert: 30, tracer: 0x5aff90, flash: 'rail', range: 90, charge: 0.7 },
+  // a wall of fire up close
+  pyre: { id: 'pyre', name: 'PYRE', cat: 'primary', ammo: 'fuel', label: 'FUEL', rate: 0.055, auto: true, dmg: 6.5, spread: 0.05, kick: 0.003, sfx: 'pyre', vol: 0.5, alert: 10, tracer: 0xff8a2a, flash: 'flame', fire: 'flame', reach: 11 },
+  // a heavy shell in a high arc; the ground jumps where it lands
+  thumper: { id: 'thumper', name: 'THUMPER', cat: 'secondary', ammo: 'rockets', label: 'ROCKETS', rate: 1.0, auto: false, dmg: 130, kick: 0.095, sfx: 'thump', vol: 1.0, alert: 28, flash: 'thump', fire: 'rocket' },
+  // the beam pierces the room, then the line it drew goes nova
+  nova: { id: 'nova', name: 'NOVA LANCE', cat: 'secondary', ammo: 'cells', label: 'CELLS', rate: 1.15, auto: false, dmg: 100, kick: 0.095, sfx: 'nova', vol: 1.0, alert: 34, tracer: 0x58d8ff, flash: 'nova', fire: 'nova' },
+  // hits harder every time it touches something
+  bouncer: { id: 'bouncer', name: 'HELLBOUNCER', cat: 'secondary', ammo: 'rockets', label: 'ROCKETS', rate: 0.62, auto: false, dmg: 60, kick: 0.05, sfx: 'boing', vol: 0.9, alert: 20, flash: 'thump', fire: 'grenade' },
+  // throws a saw through everything and comes home if you let it
+  sawmill: { id: 'sawmill', name: 'SAWMILL', cat: 'secondary', ammo: 'saws', label: 'SAWS', rate: 0.42, auto: false, dmg: 46, kick: 0.045, sfx: 'saw', vol: 0.9, alert: 16, flash: 'saw', fire: 'saw' },
 };
 // the gun as you own it: base weapon plus whatever was rolled onto it
 const GUNS = {};
@@ -76,11 +92,11 @@ function gun_of(id) {
 // no two hits are the same: every shot rolls ±18%, and a few land far harder
 const DMG_ROLL = 0.18, LUCKY = { chance: 0.07, mul: 1.7 };
 const roll_dmg = () => 1 + (Math.random() * 2 - 1) * DMG_ROLL;
-const PRIMARY_ORDER = ['ripper', 'scattergun', 'vulcan', 'railgun'];
-const SECONDARY_ORDER = ['thumper', 'nova', 'bouncer'];
+const PRIMARY_ORDER = ['ripper', 'scattergun', 'vulcan', 'railgun', 'pyre'];
+const SECONDARY_ORDER = ['thumper', 'nova', 'bouncer', 'sawmill'];
 // short names: these have to fit a HUD slot on a small screen
-const PRIMARY_NAMES = { ripper: 'RIPPER', scattergun: 'SCATTER', vulcan: 'VULCAN', railgun: 'RAIL' };
-const SECONDARY_NAMES = { thumper: 'THUMPER', nova: 'NOVA', bouncer: 'BOUNCER' };
+const PRIMARY_NAMES = { ripper: 'RIPPER', scattergun: 'SCATTER', vulcan: 'VULCAN', railgun: 'RAIL', pyre: 'PYRE' };
+const SECONDARY_NAMES = { thumper: 'THUMPER', nova: 'NOVA', bouncer: 'BOUNCER', sawmill: 'SAW' };
 const CRIT_HEIGHT = 0.8; // hits above this fraction of a demon's height are headshots
 
 const ENEMY_DEFS = {
@@ -89,6 +105,12 @@ const ENEMY_DEFS = {
   brute: { type: 'brute', label: 'BLOOD BRUTE', hp: 112, speed: 8.6, radius: 0.8, height: 2.8, keep: 2.1, melee: 2.5, aggro: 22, ranged: false, windup: 0.3, recover: 0.2, cd: [0.72, 1.0], pain: 0.22, pitch: 0.9, corpseW: 3.3, drop: 'rockets', dropCh: 0.42 },
   warden: { type: 'warden', boss: true, label: 'BONE WARDEN', hp: 330, speed: 6.4, radius: 1.15, height: 4.4, keep: 5, melee: 3.4, aggro: 40, ranged: true, range: 27, windup: 0.7, recover: 0.42, cd: [1.7, 2.3], pain: 0, pitch: 0.6, corpseW: 4.2, drop: 'cells', dropCh: 1 },
   tyrant: { type: 'tyrant', boss: true, label: 'ASH TYRANT', hp: 360, speed: 5.4, radius: 1.2, height: 4.65, keep: 10, melee: 3.4, aggro: 40, ranged: true, range: 34, windup: 0.62, recover: 0.3, cd: [1.9, 2.3], pain: 0, pitch: 0.55, corpseW: 4.2, drop: 'cells', dropCh: 1 },
+  matron: { type: 'matron', boss: true, label: 'HIVE MATRON', hp: 330, speed: 6, radius: 1.3, height: 4.1, keep: 8, melee: 3.4, aggro: 40, ranged: true, range: 30, windup: 0.6, recover: 0.4, cd: [1.8, 2.3], pain: 0, pitch: 0.6, corpseW: 4.6 },
+  judge: { type: 'judge', boss: true, label: 'IRON JUDGE', hp: 380, speed: 5, radius: 1.2, height: 4.6, keep: 5, melee: 3.6, aggro: 40, ranged: true, range: 30, windup: 0.7, recover: 0.4, cd: [1.9, 2.4], pain: 0, pitch: 0.5, corpseW: 4.4 },
+  // things keepers hide behind: they stand (or float) there until you break them
+  tomb: { type: 'tomb', still: true, label: 'BONE TOMB', hp: 90, speed: 0, radius: 0.8, height: 2.5, keep: 0, melee: 0, aggro: 99, windup: 1, recover: 1, cd: [9, 9], pain: 0, pitch: 1, corpseW: 2 },
+  eye: { type: 'eye', still: true, fly: true, flyH: 2, label: 'WATCHING EYE', hp: 60, speed: 0, radius: 0.75, height: 1.5, keep: 0, melee: 0, aggro: 99, windup: 1, recover: 1, cd: [9, 9], pain: 0, pitch: 1.4, corpseW: 1.6 },
+  egg: { type: 'egg', still: true, label: 'BROOD EGG', hp: 34, speed: 0, radius: 0.6, height: 1.5, keep: 0, melee: 0, aggro: 99, windup: 1, recover: 1, cd: [9, 9], pain: 0, pitch: 1.5, corpseW: 1.6 },
   seraph: { type: 'seraph', boss: true, label: 'VOID SERAPH', hp: 320, speed: 8, radius: 1.2, height: 4.5, keep: 11, aggro: 40, ranged: true, range: 34, windup: 0.6, recover: 0.3, cd: [1.9, 2.3], pain: 0, pitch: 0.7, corpseW: 4.4, drop: 'cells', dropCh: 1, fly: true, flyH: 1.1 },
   hound: { type: 'hound', label: 'HELLHOUND', hp: 46, speed: 12.2, radius: 0.5, height: 1.85, keep: 0, melee: 2.3, aggro: 34, ranged: false, windup: 0.24, recover: 0.1, cd: [0.7, 1.0], pain: 0.55, pitch: 1.55, corpseW: 3.2, drop: 'ammo', dropCh: 0.18 },
   wisp: { type: 'wisp', label: 'STORM WISP', hp: 34, speed: 9.4, radius: 0.55, height: 2.1, keep: 7, aggro: 32, ranged: true, range: 25, windup: 0.42, recover: 0.14, cd: [1.55, 2.15], pain: 0.5, pitch: 1.85, corpseW: 2.8, drop: 'belt', dropCh: 0.24, fly: true, flyH: 2.75 },
@@ -133,23 +155,19 @@ function omen_for(index) {
   return id ? OMENS[id] : null;
 }
 
-const DEATH_LINES = [
-  'The gate is still hungry.',
-  'Your blood joins the foundry floor.',
-  'Something on the other side just smiled.',
-  'The demons will be here when you get back.',
-];
-
 // ------------------------------------------------------------------ the gate hungers: tuning
 const DIFFS = {
-  grunt:     { key: 'grunt',     label: 'GRUNT',     dmg: 0.65, speed: 0.9,  cd: 1.15, pressure: 0.75, elite: 0.10, give: 1.25, score: 0.8, desc: 'A warm-up descent. Demons hit softer and slower; pickups give more.' },
-  slayer:    { key: 'slayer',    label: 'SLAYER',    dmg: 1.12, speed: 1.04, cd: 0.94, pressure: 1.12, elite: 0.28, give: 1.0,  score: 1.0, desc: 'The intended descent. Fast demons, real pressure, honest drops.' },
-  nightmare: { key: 'nightmare', label: 'NIGHTMARE', dmg: 1.4,  speed: 1.08, cd: 0.8,  pressure: 1.4,  elite: 0.40, give: 0.75, score: 2.0, desc: 'Demons hit 40% harder and fire more often. Pressure climbs 40% faster. Pickups give less. Score doubles.' },
+  // keeper: gatekeeper health. deal: your damage. leech: vitals per kill. rise: odds a demon gets back up. oneLife: no retries
+  grunt:     { key: 'grunt',     label: 'GRUNT',     dmg: 0.65, speed: 0.9,  cd: 1.15, pressure: 0.75, elite: 0.10, give: 1.25, score: 0.8, keeper: 0.65, desc: 'A warm-up descent. Demons hit softer and slower, keepers fall sooner, pickups give more.' },
+  slayer:    { key: 'slayer',    label: 'SLAYER',    dmg: 1.12, speed: 1.04, cd: 0.94, pressure: 1.12, elite: 0.28, give: 1.0,  score: 1.0, keeper: 1, desc: 'The intended descent. Fast demons, real pressure, honest drops.' },
+  berserk:   { key: 'berserk',   label: 'BERSERK',   dmg: 2.1,  speed: 1.14, cd: 0.85, pressure: 1.3,  elite: 0.25, give: 0.6,  score: 1.4, keeper: 1.1, deal: 1.7, leech: 4, desc: 'Everyone is made of glass. You hit 70% harder, they hit twice as hard, and every kill gives back 4 vitals. Stop killing and you die.' },
+  ironsoul:  { key: 'ironsoul',  label: 'IRON SOUL', dmg: 1.12, speed: 1.04, cd: 0.94, pressure: 1.12, elite: 0.28, give: 1.0,  score: 1.8, keeper: 1, oneLife: true, desc: 'SLAYER rules and one life. Die anywhere and the whole run is over. No retries, no remnant.' },
+  nightmare: { key: 'nightmare', label: 'NIGHTMARE', dmg: 1.4,  speed: 1.08, cd: 0.8,  pressure: 1.4,  elite: 0.40, give: 0.75, score: 2.0, keeper: 1.35, rise: 0.16, desc: 'Demons hit 40% harder, fire more often, and some of them get back up. Keepers carry a third more health. Pickups give less.' },
 };
-const DIFF_ORDER = ['grunt', 'slayer', 'nightmare'];
+const DIFF_ORDER = ['grunt', 'slayer', 'berserk', 'ironsoul', 'nightmare'];
 
-const TITHE = { grunt: 1, imp: 1, brute: 2, tyrant: 5, warden: 5, seraph: 5, hound: 1, wisp: 1 };
-const SCORE = { grunt: 100, imp: 120, brute: 300, tyrant: 800, warden: 850, seraph: 900, hound: 200, wisp: 180 };
+const TITHE = { grunt: 1, imp: 1, brute: 2, tyrant: 5, warden: 5, seraph: 5, matron: 5, judge: 5, tomb: 0, eye: 0, egg: 0, hound: 1, wisp: 1 };
+const SCORE = { grunt: 100, imp: 120, brute: 300, tyrant: 800, warden: 850, seraph: 900, matron: 900, judge: 950, tomb: 150, eye: 150, egg: 80, hound: 200, wisp: 180 };
 const TITHE_FRACTION = 0.72;
 const EASE_IN = [0.75, 0.88]; // demon damage in the first two sectors, while you learn the guns
 const ENTRY = { hp: 50, retryHp: 75, ripper: 75, rockets: 4 }; // least you ever start a sector with
@@ -158,10 +176,10 @@ const CHAIN_TIERS = [[3, 1.25], [6, 1.5], [10, 2], [15, 2.5], [25, 3]];
 const CHAIN_MILESTONES = [5, 10, 15, 25];
 const OVERCHARGE_RATE = 0.65; // fire-rate multiplier while Overcharge is live
 const PRESSURE_RATE = 1.6; // per second
-const PRESSURE_VENT = { grunt: 7, imp: 7, brute: 12, tyrant: 25, warden: 25, seraph: 25, hound: 4, wisp: 6, vent: 10 };
+const PRESSURE_VENT = { grunt: 7, imp: 7, brute: 12, tyrant: 25, warden: 25, seraph: 25, matron: 25, judge: 25, hound: 4, wisp: 6, vent: 10 };
 // RIP opens up earlier so the finisher bar fills in a couple of magazines, not a whole fight.
 const RIP = { range: 3.6, cone: 0.62, cd: 0.7, lunge: 1.5, shoveDmg: 20, shoveDist: 2.4 };
-const EMBER_RIP = { grunt: 0.48, imp: 0.48, brute: 0.44, tyrant: 0.24, warden: 0.24, seraph: 0.24, hound: 0.52, wisp: 0.5 };
+const EMBER_RIP = { grunt: 0.48, imp: 0.48, brute: 0.44, tyrant: 0.24, warden: 0.24, seraph: 0.24, matron: 0.24, judge: 0.24, tomb: 0.01, eye: 0.01, egg: 0.01, hound: 0.52, wisp: 0.5 };
 const SURGE_TYPES = { houndChance: 0.5, impChance: 0.28 }; // the rest are grunts
 // lock-down cycles per sector: the arena can trigger twice, with a breather between
 const LOCKDOWN_CYCLES = 2, LOCKDOWN_COOLDOWN = 28;
@@ -261,9 +279,9 @@ weaponCanvas.width = 720; weaponCanvas.height = 450;
 const dom = {
   hud: $('hud'), menu: $('menu'), pause: $('pause'), clear: $('clear'), dead: $('dead'), victory: $('victory'),
   fade: $('fade'), hurt: $('hurt'), pickflash: $('pickflash'), lavaflash: $('lavaflash'),
-  crosshair: $('crosshair'), feed: $('feed'), banner: $('banner'), bannerCode: $('banner-code'), bannerName: $('banner-name'), bannerSub: $('banner-sub'),
+  crosshair: $('crosshair'), gunbar: $('gunbar'), feed: $('feed'), banner: $('banner'), bannerCode: $('banner-code'), bannerName: $('banner-name'), bannerSub: $('banner-sub'),
   bossbar: $('bossbar'), bossName: $('boss-name'), bossFill: $('boss-fill'), bossPoise: $('boss-poise'), bossIntro: $('bossintro'), biName: $('bi-name'), biSub: $('bi-sub'),
-  objective: $('objective'), waypoint: $('waypoint'), wayText: $('way-text'), wayRing: $('descend'), gunLabel: $('gunlabel'), pactKicker: $('pact-kicker'),
+  objective: $('objective'), waypoint: $('waypoint'), wayText: $('way-text'), wayRing: $('descend'), gunLabel: $('gunlabel'), pactKicker: $('pact-kicker'), pactTitle: document.querySelector('.pact-title'), pactSub: document.querySelector('.pact-sub'),
   lockhint: $('lockhint'), statusbar: $('statusbar'), primarySlots: $('primary-slots'), secondarySlots: $('secondary-slots'),
   hpNum: $('hp-num'), armorNum: $('armor-num'), ammoNum: $('ammo-num'), ammoLabel: $('ammo-label'), weaponName: $('weapon-name'),
   lvlCode: $('lvl-code'), lvlName: $('lvl-name'), killsNum: $('kills-num'), killsTotal: $('kills-total'),
@@ -329,6 +347,8 @@ const entityGroup = new THREE.Group();
 const fxGroup = new THREE.Group();
 scene.add(entityGroup);
 scene.add(fxGroup);
+const ribs = new Ribbons(scene);
+const projArt = build_projectile_art();
 const vfx = new VFX(scene);
 vfx.set_viewport(window.innerHeight, camera.fov);
 vfx.floor = (x, z) => (G.world ? G.world.floor_at(x, z) : 0);
@@ -587,9 +607,10 @@ const G = {
     dashCharge: 2, dashRecharge: 0, graceT: 0, invulnT: 0,
     moving: false, alive: true, jumpT: 0, killstreak: 0, hurtDir: 0,
   },
-  weapons: { owned: { ripper: true, scattergun: false, vulcan: false, railgun: false, thumper: true, nova: false, bouncer: false }, mods: {}, primary: 'ripper', secondary: 'thumper' },
+  weapons: { owned: { ripper: true, scattergun: false, vulcan: false, railgun: false, pyre: false, thumper: true, nova: false, bouncer: false, sawmill: false }, mods: {}, primary: 'ripper', secondary: 'thumper' },
+  charge: 0, ovh: 0, jamT: 0, rev: 0, novas: [], fires: [], sawHot: 0,
   keeper: null, omen: null, checkpoint: null, pads: [], heat: 0, gunLabel: null,
-  ammo: { ripper: 90, vulcan: 0, shells: 0, rockets: 8, cells: 0, slugs: 0 },
+  ammo: { ripper: 90, vulcan: 0, shells: 0, rockets: 8, cells: 0, slugs: 0, fuel: 0, saws: 0 },
   dropPity: { hp: 0, ammo: 0 },
   laneSeq: 0,
   lv: { kills: 0, total: 0, time: 0, shots: 0, hits: 0, damage: 0, score: 0, rip: 0, bestChain: 0 },
@@ -598,7 +619,7 @@ const G = {
   flowTarget: null,
   flowCell: '',
   bossEnemy: null,
-  settings: { sens: 1, music: 0.6, sfx: 0.9, padSens: 1, dead: 0.18, invert: 0, shake: 1, fov: 76, nums: 1, glow: 1 },
+  settings: { sens: 1, music: 0.6, sfx: 0.9, invert: 0, shake: 1, fov: 76, nums: 1, glow: 1 },
   muted: false,
   titleYaw: 0,
   hintShown: false,
@@ -630,13 +651,13 @@ let pointerLocked = false, hadLock = false;
 const DEFAULT_BINDS = {
   fwd: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
   jump: ['Space'], dash: ['ShiftLeft', 'ShiftRight'], rip: ['KeyF', 'KeyE', 'Mouse1'],
-  fire: ['Mouse0'], altfire: ['Mouse2'], w1: ['Digit1'], w2: ['Digit2'], w3: ['Digit3'], w4: ['Digit4'], cycle: ['KeyQ'], swap: ['KeyR'], mute: ['KeyM'],
+  fire: ['Mouse0'], altfire: ['Mouse2'], w1: ['Digit1'], w2: ['Digit2'], w3: ['Digit3'], w4: ['Digit4'], w5: ['Digit5'], cycle: ['KeyQ'], swap: ['KeyR'], mute: ['KeyM'], codex: ['KeyB'],
 };
-const BIND_ORDER = ['fwd', 'back', 'left', 'right', 'jump', 'dash', 'fire', 'altfire', 'rip', 'w1', 'w2', 'w3', 'w4', 'cycle', 'swap', 'mute'];
+const BIND_ORDER = ['fwd', 'back', 'left', 'right', 'jump', 'dash', 'fire', 'altfire', 'rip', 'w1', 'w2', 'w3', 'w4', 'w5', 'cycle', 'swap', 'mute'];
 const BIND_LABELS = {
   fwd: 'MOVE FORWARD', back: 'MOVE BACK', left: 'STRAFE LEFT', right: 'STRAFE RIGHT',
   jump: 'JUMP', dash: 'DEMON-DASH', fire: 'PRIMARY FIRE', altfire: 'SECONDARY FIRE', rip: 'RIP FINISHER',
-  w1: 'PRIMARY — RIPPER', w2: 'PRIMARY — SCATTERGUN', w3: 'PRIMARY — VULCAN', w4: 'PRIMARY — RAILGUN', cycle: 'CYCLE SECONDARY', swap: 'TAKE GUN', mute: 'MUTE / UNMUTE',
+  w1: 'PRIMARY — RIPPER', w2: 'PRIMARY — SCATTERGUN', w3: 'PRIMARY — VULCAN', w4: 'PRIMARY — RAILGUN', w5: 'PRIMARY — PYRE', cycle: 'CYCLE SECONDARY', swap: 'TAKE GUN', mute: 'MUTE / UNMUTE',
 };
 function clone_binds(src) {
   const out = {};
@@ -672,6 +693,7 @@ function bind_is(a, code) {
   return codes.includes(code);
 }
 function bind_label(a) {
+  if (G.pad.recent && PAD.binds[a] !== undefined) return PAD.label(a);
   const c = ((G.binds && G.binds[a]) || DEFAULT_BINDS[a] || [])[0] || '—';
   return key_label(c);
 }
@@ -1093,7 +1115,8 @@ function load_level(index) {
   G.weaponCd = 0; G.secCd = 0; G.switchT = 1; G.weaponFlashT = 0; G.weaponFlashMax = 0.06;
   G.viewId = G.weapons.primary; G.viewHoldT = 0; G.primBuf = 0; G.secBuf = 0;
   G.bossEnemy = null;
-  beams.clear(); particles.clear();
+  beams.clear(); particles.clear(); ribs.clear();
+  G.charge = G.ovh = G.jamT = G.rev = 0; G.novas = []; G.fires = []; G.sawHot = 0;
   vfx.clear();
   vfx.set_ambient(level.mood || (index === 2 ? 'ash' : index === 1 ? 'dust' : 'ember'));
   for (const ex of explosionSprites) { ex.active = false; ex.sp.visible = false; ex.mat.opacity = 0; }
@@ -1111,6 +1134,7 @@ function load_level(index) {
   hudDirty = true;
   hudCache.hp = -2; hudCache.kills = -1; hudCache.bossShown = null; hudCache.bossName = '';
   rebuild_slots();
+  RISK.setup(index); dom.hud.classList.toggle('blindfold', RISK.sin('blind'));
   update_hud(true);
   audio.set_track(level.music);
 }
@@ -1251,7 +1275,7 @@ function is_elite_roll() {
   return Math.random() < G.diff.elite;
 }
 
-const KNOCK = { grunt: 1, imp: 1, hound: 1.25, wisp: 1.4, brute: 0.4, tyrant: 0.08, warden: 0.08, seraph: 0.08 };
+const KNOCK = { grunt: 1, imp: 1, hound: 1.25, wisp: 1.4, brute: 0.4, tyrant: 0.08, warden: 0.08, seraph: 0.08, matron: 0.08, judge: 0.05, tomb: 0, eye: 0, egg: 0 };
 // impulse in m/s along (dx,dz); also squashes the sprite so the hit reads even when the body barely moves
 function knock_enemy(e, dx, dz, power, hot = false) {
   const l = Math.hypot(dx, dz), m = power * (KNOCK[e.type] || 1) * (e.elite ? 0.7 : 1);
@@ -1373,8 +1397,9 @@ function gate_open(e) {
   S.stage = 'open'; S.open = true; S.openedAt = G.rt; S.pressure = 0; G.checkpoint = null; G.exitHold = 0;
   G.world.set_exit_state('open'); audio.play('exit_unlock', 1, 1); audio.play('tithe', 0.95, 0.8);
   popup_screen('THE GATE IS OPEN', 'gold', window.innerWidth / 2, window.innerHeight * 0.27, 2.2, 38);
-  say('THE GATE IS OPEN — STAND IN IT TO DESCEND. Loot first: nothing is chasing you.', 'good', 6500);
+  say('THE GATE IS OPEN — STAND IN IT TO DESCEND. Every second you stay pays GREED. Something can smell it.', 'good', 6500);
   if (e) popup_world(e.x, e.y + 3, e.z, 'KEEPER SLAIN', 'gold', 1.6, 32);
+  RISK.on_gate();
 }
 function clear_shots() { for (const p of G.projectiles) remove_projectile_visual(p); G.projectiles.length = 0; clear_waves(); }
 function toss_near(type, x, z, r0, r1) {
@@ -1421,8 +1446,9 @@ function near_gun() {
 }
 function take_gun() {
   if (G.state !== 'playing') return;
+  if (RISK.use()) return;
   const p = near_gun(); if (!p) return;
-  remove_pickup(p); claim_gun(p);
+  remove_pickup(p); if (p.mimic) RISK.mimic(p); else claim_gun(p);
 }
 function update_gun_label() {
   const p = G.state === 'playing' ? near_gun() : null;
@@ -1472,6 +1498,8 @@ function apply_milestone(m) {
   } else if (m === 10) {
     add_ammo_reserve(24, 6, 3, 3, 30);
     if (G.weapons.owned.railgun) G.ammo.slugs = Math.min(AMMO_CAP.slugs, G.ammo.slugs + 3);
+    if (G.weapons.owned.pyre) G.ammo.fuel = Math.min(AMMO_CAP.fuel, G.ammo.fuel + 40);
+    if (G.weapons.owned.sawmill) G.ammo.saws = Math.min(AMMO_CAP.saws, G.ammo.saws + 1);
     audio.play('arm', 0.9, 1);
     popup_screen('ARM  +AMMO', 'cyan', cx, cy, 1.15, 28);
     say('CHAIN 10 — ARM', 'good', 1800);
@@ -1578,8 +1606,8 @@ function kill_enemy(e, dx = 0, dz = 0, cause = {}) {
     const cm = chain_mult(G.chain);
     const base = (SCORE[e.type] || 100) * (e.elite ? 2 : 1) * (e.curse ? 1.5 : 1) * (e.breed ? 1.3 : 1) * (e.gk ? 3 : 1) * ((G.omen && G.omen.score) || 1);
     const waveMul = G.endless ? 1 + 0.12 * (G.endless.wave - 1) : 1;
-    const pts = Math.round(base * cm * (1 + bonus) * G.diff.score * waveMul * (has_pact('greed') ? 1.35 : 1));
-    G.lv.score += pts;
+    const pts = Math.round(base * cm * (1 + bonus) * G.diff.score * waveMul * (has_pact('greed') ? 1.35 : 1) * RISK.mul());
+    G.lv.score += pts; RISK.on_kill(e); CODEX.on_kill(e);
     const tier = chain_tier_index(G.chain);
     popup_world(e.x, e.y + e.height + 0.45, e.z, '+' + pts, tier >= 3 ? 'gold' : '', 0.8, 20 + Math.min(14, tier * 2));
     if (tags.length) popup_screen(tags.join('   '), 'gold', window.innerWidth / 2, window.innerHeight / 2 - 120, 1.0, 17);
@@ -1617,6 +1645,8 @@ function kill_enemy(e, dx = 0, dz = 0, cause = {}) {
   const give = G.diff.give;
   const rollDrop = (chanceMul = 1, type = e.def.drop) => {
     if (G.weapons.owned.railgun && Math.random() < 0.14) type = 'slugs';
+    else if (G.weapons.owned.pyre && Math.random() < 0.16) type = 'fuel';
+    else if (G.weapons.owned.sawmill && G.ammo.saws < 2 && Math.random() < 0.12) type = 'saws';
     const ox = rand(-0.9, 0.9), oz = rand(-0.9, 0.9);
     const c = G.world.cell_of(e.x + ox, e.z + oz);
     if (!G.world.is_solid(c.cx, c.cz) && !G.world.is_lava_cell(c.cx, c.cz)) {
@@ -1651,7 +1681,7 @@ function kill_enemy(e, dx = 0, dz = 0, cause = {}) {
     if (dropped) G.dropPity.ammo = 0;
     if (playerKill) {
       if (!dropped && ++G.dropPity.ammo >= DROP_PITY_AMMO) {
-        const t = { ripper: 'ammo', scattergun: 'shells', vulcan: 'belt', railgun: 'slugs' }[G.weapons.primary] || 'ammo';
+        const t = AMMO_CRATE[G.weapons.primary] || 'ammo';
         if (rollDrop(1, t)) G.dropPity.ammo = 0;
       }
       // demons never drop health on their own, so this counter must not reset on ammo drops
@@ -1674,7 +1704,7 @@ function kill_enemy(e, dx = 0, dz = 0, cause = {}) {
 
 function damage_enemy(e, dmg, dx, dz, kind = 'bullet', cause = null) {
   if (!e.alive || G.state !== 'playing') return;
-  alert_enemy(e);
+  alert_enemy(e); if (G.diff.deal) dmg *= G.diff.deal;
   if (has_pact('leech') && (kind === 'bullet' || kind === 'beam' || kind === 'explosion')) {
     const budget = Math.min(G.leechBudget || 0, dmg * 0.04);
     if (budget > 0.01) {
@@ -1838,6 +1868,7 @@ const PICKUP_STYLE = {
   ammo: { glow: 'yellow', color: 0xffc050 }, belt: { glow: 'orange', color: 0xffa030 }, shells: { glow: 'yellow', color: 0xffb040 }, rockets: { glow: 'orange', color: 0xff9a40 },
   cells: { glow: 'cyan', color: 0x50e0ff }, scattergun: { glow: 'yellow', color: 0xffc060 }, vulcan: { glow: 'orange', color: 0xffb050 }, nova: { glow: 'cyan', color: 0x7fe8ff },
   railgun: { glow: 'green', color: 0x8dffa8 }, slugs: { glow: 'green', color: 0x8dffa8 }, bouncer: { glow: 'orange', color: 0xffa050 },
+  pyre: { glow: 'orange', color: 0xff7a20 }, fuel: { glow: 'orange', color: 0xff7a20 }, sawmill: { glow: 'yellow', color: 0xffe0a0 }, saws: { glow: 'yellow', color: 0xffe0a0 },
 };
 
 function spawn_pickup(type, x, z) {
@@ -1887,7 +1918,7 @@ function equip_weapon(id) {
   if (current !== id) {
     if (is_primary) { G.weapons.primary = id; G.weaponCd = Math.max(G.weaponCd, 0.24); }
     else { G.weapons.secondary = id; G.secCd = Math.max(G.secCd, 0.24); }
-    G.spin = 0; G.spinReady = false;
+    G.spin = 0; G.spinReady = false; G.charge = 0; G.rev = 0;
     G.switchT = 0;
   }
   set_view(id, 0, 0);
@@ -1903,8 +1934,8 @@ function pickup_apply(p) {
   const gv = (p.give || 1) * (has_pact('greed') ? 0.75 : 1);
   const nv = (v) => Math.max(1, Math.round(v * gv));
   switch (p.type) {
-    case 'medkit': { const n = nv(25); if (P.hp >= PLAYER.maxHp) return false; P.hp = Math.min(PLAYER.maxHp, P.hp + n); msg = '+' + n + ' VITALS'; break; }
-    case 'medkit_big': { const n = nv(50); if (P.hp >= PLAYER.maxHp) return false; P.hp = Math.min(PLAYER.maxHp, P.hp + n); msg = 'VITAL CACHE +' + n; break; }
+    case 'medkit': { G.lv.healed = G.lv.healed || P.hp < PLAYER.maxHp; const n = nv(25); if (P.hp >= PLAYER.maxHp) return false; P.hp = Math.min(PLAYER.maxHp, P.hp + n); msg = '+' + n + ' VITALS'; break; }
+    case 'medkit_big': { G.lv.healed = G.lv.healed || P.hp < PLAYER.maxHp; const n = nv(50); if (P.hp >= PLAYER.maxHp) return false; P.hp = Math.min(PLAYER.maxHp, P.hp + n); msg = 'VITAL CACHE +' + n; break; }
     case 'armor': { const n = nv(50); if (P.armor >= PLAYER.maxArmor) return false; P.armor = Math.min(PLAYER.maxArmor, P.armor + n); msg = '+' + n + ' ARMOR'; sfx = 'weapon_pickup'; break; }
     case 'ammo': { const n = nv(30); if (A.ripper >= AMMO_CAP.ripper) return false; A.ripper = Math.min(AMMO_CAP.ripper, A.ripper + n); msg = '+' + n + ' RIP ROUNDS'; sfx = 'ammo'; break; }
     case 'belt': { const n = nv(60); if (A.vulcan >= AMMO_CAP.vulcan) return false; A.vulcan = Math.min(AMMO_CAP.vulcan, A.vulcan + n); msg = '+' + n + ' BELT ROUNDS'; sfx = 'ammo'; break; }
@@ -1931,6 +1962,16 @@ function pickup_apply(p) {
     case 'bouncer':
       if (!W.owned.bouncer) { W.owned.bouncer = true; A.rockets = Math.min(AMMO_CAP.rockets, A.rockets + 8); equip_weapon('bouncer'); msg = 'HELLBOUNCER ACQUIRED — BANK IT AROUND CORNERS'; sfx = 'weapon_pickup'; }
       else { if (A.rockets >= AMMO_CAP.rockets) return false; A.rockets = Math.min(AMMO_CAP.rockets, A.rockets + 5); msg = 'ROCKETS +5'; sfx = 'ammo'; }
+      break;
+    case 'fuel': { const n = nv(60); if (A.fuel >= AMMO_CAP.fuel) return false; A.fuel = Math.min(AMMO_CAP.fuel, A.fuel + n); msg = '+' + n + ' FUEL'; sfx = 'ammo'; break; }
+    case 'saws': { if (A.saws >= AMMO_CAP.saws) return false; A.saws = Math.min(AMMO_CAP.saws, A.saws + (p.one ? 1 : 2)); msg = p.one ? 'SAW RECOVERED' : '+2 SAWS'; sfx = 'ammo'; break; }
+    case 'pyre':
+      if (!W.owned.pyre) { W.owned.pyre = true; A.fuel = Math.min(AMMO_CAP.fuel, A.fuel + 140); equip_weapon('pyre'); msg = 'PYRE ACQUIRED — GET CLOSE AND HOLD THE TRIGGER'; sfx = 'weapon_pickup'; }
+      else { if (A.fuel >= AMMO_CAP.fuel) return false; A.fuel = Math.min(AMMO_CAP.fuel, A.fuel + 60); msg = 'FUEL +60'; sfx = 'ammo'; }
+      break;
+    case 'sawmill':
+      if (!W.owned.sawmill) { W.owned.sawmill = true; A.saws = AMMO_CAP.saws; equip_weapon('sawmill'); msg = 'SAWMILL ACQUIRED — CATCH THE SAW ON ITS WAY BACK'; sfx = 'weapon_pickup'; }
+      else { if (A.saws >= AMMO_CAP.saws) return false; A.saws = Math.min(AMMO_CAP.saws, A.saws + 2); msg = 'SAWS +2'; sfx = 'ammo'; }
       break;
     default: return false;
   }
@@ -2436,17 +2477,103 @@ function fireball_visual(scale) {
 function spawn_fireball(x, y, z, dx, dy, dz, speed, dmg, scale = 1) {
   const v = fireball_visual(scale);
   v.sp.position.set(x, y, z);
-  G.projectiles.push({ kind: 'fireball', x, y, z, vx: dx * speed, vy: dy * speed, vz: dz * speed, life: 6, dmg, edm: G._edm || 1, ...v });
+  G.projectiles.push({ kind: 'fireball', x, y, z, vx: dx * speed, vy: dy * speed, vz: dz * speed, life: 6, dmg, edm: G._edm || 1, from: who_hit(x, z), ...v });
 }
 
-function spawn_rocket(origin, dir, dmgMul = 1) {
-  const mat = new THREE.SpriteMaterial({ map: textures.glow.yellow, color: 0xffd27a, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
-  const sp = new THREE.Sprite(mat);
-  sp.scale.set(1.25, 1.25, 1);
+function spawn_rocket(origin, dir, dmgMul = 1, kind = 'shell') {
+  // shell and coal are painted sprites with their own light around them; the saw is steel and does not glow
+  const mat = new THREE.SpriteMaterial({ map: projArt[kind], transparent: true, opacity: 1, depthWrite: false, alphaTest: 0.02 });
+  const sp = new THREE.Sprite(mat), s = kind === 'ball' ? 1 : kind === 'shell' ? 1.3 : 1.5;
+  sp.scale.set(s, s, 1);
   sp.position.set(origin.x, origin.y, origin.z);
-  sp.renderOrder = 3;
+  sp.renderOrder = 6;
   fxGroup.add(sp);
-  G.rockets.push({ x: origin.x, y: origin.y, z: origin.z, vx: dir.x * 33, vy: dir.y * 33, vz: dir.z * 33, life: 5, sp, mat, trailT: 0, dmg: 115 * dmgMul });
+  const r = { x: origin.x, y: origin.y, z: origin.z, vx: dir.x * 31, vy: dir.y * 31, vz: dir.z * 31, life: 5, sp, mat, trailT: 0, dmg: WEAPONS.thumper.dmg * dmgMul, kind, size: s };
+  G.rockets.push(r); return r;
+}
+
+// ---- the Nova's second act: the line it burned goes off, one star after another
+function update_novas(dt) {
+  for (let i = G.novas.length - 1; i >= 0; i--) {
+    const n = G.novas[i]; if ((n.t -= dt) > 0) continue;
+    G.novas.splice(i, 1);
+    vfx.flash(n.x, n.y, n.z, n.r * 1.7, 0x9ae8ff, 0.2); vfx.ring(n.x, n.z, 0.2, n.r * 1.15, 0.32, 0x58d8ff, { y: n.y });
+    vfx.embers(n.x, n.y, n.z, 9, [0.5, 0.9, 1], { speed: 8, life: 0.45, up: 0.4, gravity: 0 });
+    for (let k = 0; k < 4; k++) { const a = rand(0, TAU), u = rand(-0.8, 0.8); ribs.beam(n, { x: n.x + Math.cos(a) * n.r, y: n.y + u * n.r * 0.7, z: n.z + Math.sin(a) * n.r }, { hex: 0x7fe8ff, w: 0.12, life: 0.16 }); }
+    if (n.lead) { spawn_explosion(n.x, n.y, n.z, 0.6); G.shake = Math.max(G.shake, 0.3); }
+    sfx_at('nova_pop', n.x, n.z, 0.55, 1 + n.k * 0.09);
+    for (const e of G.enemies) {
+      if (!e.alive || Math.hypot(e.x - n.x, e.y + e.height * 0.5 - n.y, e.z - n.z) > n.r + e.radius || !blast_reaches(n.x, n.z, e.x, e.z, e.radius)) continue;
+      damage_enemy(e, n.dmg * roll_dmg(), e.x - n.x, e.z - n.z, 'beam'); if (e.alive) gun_effects(n.gun, e, n.dmg, { x: e.x, y: e.y + e.height * 0.5, z: e.z }, 0.4);
+    }
+    for (const b of G.barrels) if (b.alive && b.fuse < 0 && Math.hypot(b.x - n.x, b.z - n.z) < n.r + 0.6) b.fuse = FUSE_BARREL;
+  }
+}
+
+// ---- Pyre: burning ground that sets demons alight and leaves you alone
+function add_fire(x, z) {
+  if (G.world.is_solid_at(x, z) || G.fires.some((f) => Math.hypot(f.x - x, f.z - z) < 1.1 && (f.t = 2.6))) return;
+  if (G.fires.length > 18) G.fires.shift(); G.fires.push({ x, z, t: 2.6, k: 0 }); vfx.decal('scorch', x, z, 2.4, 0.03, 0.8);
+}
+function update_fires(dt) {
+  for (let i = G.fires.length - 1; i >= 0; i--) {
+    const f = G.fires[i]; f.t -= dt; f.k -= dt; if (f.t <= 0) { G.fires.splice(i, 1); continue; }
+    if (Math.random() < dt * 34) vfx.add.spawn(f.x + rand(-0.9, 0.9), G.world.floor_at(f.x, f.z) + 0.1, f.z + rand(-0.9, 0.9), rand(-0.3, 0.3), rand(1.6, 3.4), rand(-0.3, 0.3), 0.5, 1, rand(0.35, 0.6), 0.1, 0.5, 0.05, -1, 1, 0, 1);
+    if (f.k > 0) continue; f.k = 0.4;
+    for (const e of G.enemies) if (e.alive && !e.def.fly && Math.hypot(e.x - f.x, e.z - f.z) < 1.4 + e.radius) ignite(e, 12);
+  }
+}
+
+// ---- Ripper: tears add up, and the last one opens the wound
+function shred(e, w, at, dx, dz) {
+  if (!e.alive) return;
+  e.shred = (e.shredT > G.time ? e.shred || 0 : 0) + 1; e.shredT = G.time + 1.8;
+  if (e.shred < w.shred) return;
+  e.shred = 0;
+  const n = 34 + w.dmg, y = at.y;
+  for (let i = -1; i <= 1; i++) { // three claw marks across the body
+    const rx = -dz, rz = dx, o = i * 0.32;
+    ribs.beam({ x: at.x + rx * (o - 0.7), y: y + 0.9, z: at.z + rz * (o - 0.7) }, { x: at.x + rx * (o + 0.5), y: y - 0.8, z: at.z + rz * (o + 0.5) }, { hex: 0xff3010, w: 0.13, life: 0.22, bright: 1.5 });
+  }
+  sfx_at('shred', e.x, e.z, 0.9, rand(0.9, 1.15)); vfx.blood(at.x, y, at.z, -dx, -dz, 20); vfx.debris(at.x, y, at.z, 5, [[0.6, 0.05, 0.04], [0.35, 0.02, 0.02]], 6, { life: 0.7, size: 0.12 });
+  damage_enemy(e, n * (w.dmgMul || 1), dx, dz, 'rend');
+}
+
+// ---- Sawmill: cuts through bodies, skips off walls, then flies home
+function drop_saw(r) {
+  const p = toss_pickup(spawn_pickup('saws', r.x, r.z), Math.max(0.2, r.y - G.world.floor_at(r.x, r.z))); if (p) p.one = true;
+}
+function update_saw(r, dt) {
+  const P = G.player, W = G.world, w = r.gun; r.age += dt; r.mat.rotation += dt * 26;
+  const hy = P.y + 1.4, dx = P.x - r.x, dy = hy - r.y, dz = P.z - r.z, d = Math.hypot(dx, dy, dz) || 1;
+  if (!r.home && (r.age > 0.75 || r.left <= 0)) { r.home = true; r.cut.clear(); }
+  if (r.home) {
+    const k = Math.min(1, dt * 7), sp = 27; r.vx += (dx / d * sp - r.vx) * k; r.vy += (dy / d * sp - r.vy) * k; r.vz += (dz / d * sp - r.vz) * k;
+    if (d < 1.5 && P.alive) {
+      G.ammo.saws = Math.min(AMMO_CAP.saws, G.ammo.saws + 1); G.sawHot = 2.2; audio.play('saw_catch', 0.8, 1); FEEL.gunY.v += 320;
+      popup_screen('CAUGHT — NEXT SAW BURNS', 'gold', window.innerWidth / 2, window.innerHeight * 0.62, 0.7, 16); hudDirty = true; return true;
+    }
+  }
+  const hit = (x, z) => W.is_solid_at(x, z) || W.floor_at(x, z) > r.y + 0.05; let b = false;
+  if (hit(r.x + r.vx * dt, r.z)) { r.vx *= -1; b = true; }
+  if (hit(r.x, r.z + r.vz * dt)) { r.vz *= -1; b = true; }
+  const ny = r.y + r.vy * dt; if (ny < W.floor_at(r.x, r.z) + 0.25 || ny > W.wallH - 0.25) { r.vy *= -1; b = true; }
+  if (b) {
+    r.left--; r.cut.clear(); vfx.sparks(r.x, r.y, r.z, -r.vx, 3, -r.vz, [1, 0.85, 0.5], 9); sfx_at('saw_wall', r.x, r.z, 0.7, rand(0.9, 1.2));
+    if (r.left < -5) { drop_saw(r); return true; } // stuck behind a wall: it falls, go and get it
+  }
+  const ox = r.x, oy = r.y, oz = r.z; r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt; r.sp.position.set(r.x, r.y, r.z);
+  ribs.beam({ x: ox, y: oy, z: oz }, r, { hex: r.hot ? 0xff7a20 : 0xb8c8d8, w: r.hot ? 0.34 : 0.2, life: 0.16, bright: r.hot ? 1 : 0.45 });
+  for (const e of G.enemies) {
+    if (!e.alive || r.cut.has(e) || Math.hypot(e.x - r.x, e.z - r.z) > e.radius + 0.65 * r.sizeMul || r.y < e.y - 0.2 || r.y > e.y + e.height + 0.3) continue;
+    r.cut.add(e); const head = r.y > e.y + e.height * CRIT_HEIGHT, l = Math.hypot(r.vx, r.vz) || 1, n = r.dmg * roll_dmg() * (head ? (e.def.boss ? 1.3 : 1.6) : 1);
+    vfx.blood(e.x, r.y, e.z, r.vx / l, r.vz / l, 14); sfx_at('saw_flesh', e.x, e.z, 0.9, rand(0.9, 1.15)); G.hitstop = Math.max(G.hitstop, 0.018);
+    damage_enemy(e, n, r.vx / l, r.vz / l, 'bullet', { type: 'bullet', crit: head }); if (r.hot && e.alive) ignite(e, 18); if (e.alive) gun_effects(w, e, n, { x: e.x, y: r.y, z: e.z });
+    hit_marker(head ? 'crit' : 'hit'); G.lv.hits++;
+  }
+  for (const v of G.vents) if (v.alive && !r.cut.has(v) && Math.hypot(v.x - r.x, v.z - r.z) < 1.7 && r.y < 2.6) { r.cut.add(v); damage_vent(v, r.dmg); }
+  for (const q of G.barrels) if (q.alive && Math.hypot(q.x - r.x, q.z - r.z) < 1.2 && r.y < 2.4) damage_barrel(q, 30);
+  return false;
 }
 
 function remove_projectile_visual(p) {
@@ -2517,12 +2644,31 @@ function explode_at(x, y, z, radius, dmg, selfDamage = false, causeType = 'explo
 
 function boom_rocket(r, x, y, z, radius) {
   const w = r.gun;
-  explode_at(x, y, z, (r.small ? 2.4 : radius) * ((w && w.blastMul) || 1), r.dmg || 115, true, 'explosion', null, false, w);
-  if (w && w.cluster && !r.small) for (let k = 0; k < 3; k++) {
-    const a = k / 3 * TAU + rand(-0.4, 0.4);
-    spawn_rocket({ x: clamp(x, x - 0.1, x + 0.1), y: Math.max(y, G.world.floor_at(x, z) + 0.4), z }, { x: 0, y: 0, z: 0 }, 1);
-    const b = G.rockets[G.rockets.length - 1]; b.small = b.gren = true; b.gun = w; b.dmg = r.dmg * 0.3; b.life = 0.55 + k * 0.09; b.vx = Math.cos(a) * 7; b.vy = 7; b.vz = Math.sin(a) * 7; b.sp.scale.set(0.5, 0.5, 1);
+  explode_at(x, y, z, (r.small ? 2.4 : radius) * ((w && w.blastMul) || 1), r.dmg || 130, true, 'explosion', null, false, w);
+  if (!r.gren) { // the Thumper's whole point: the ground kicks
+    vfx.ring(x, z, 0.6, radius * 1.9, 0.55, 0xffc070); vfx.decal('crack', x, z, radius * 1.5, 0.028); sfx_at('slam', x, z, 0.9, 0.75);
+    vfx.debris(x, y, z, 14, [[0.4, 0.34, 0.3], [0.24, 0.2, 0.18]], 11, { life: 1.1, size: 0.2 });
+    const near = clamp(1.2 - dist_to_player(x, z) / 20, 0, 1); G.shake = Math.max(G.shake, near); FEEL.dip.v -= near * 3;
+    for (const e of G.enemies) if (e.alive && !e.gk && !e.def.fly && Math.hypot(e.x - x, e.z - z) < radius * 1.5) { e.vy = Math.max(e.vy, 7.5 * (e.type === 'brute' ? 0.6 : 1)); e.y += 0.02; e.state = 'pain'; e.stateT = 0.5; }
   }
+  if (w && w.cluster && !r.small) for (let k = 0; k < 3; k++) {
+    const a = k / 3 * TAU + rand(-0.4, 0.4), b = spawn_rocket({ x, y: Math.max(y, G.world.floor_at(x, z) + 0.4), z }, { x: 0, y: 0, z: 0 }, 1, 'ball'); b.small = b.gren = true; b.gun = w; b.dmg = r.dmg * 0.3; b.life = 0.55 + k * 0.09; b.vx = Math.cos(a) * 7; b.vy = 7; b.vz = Math.sin(a) * 7; b.sp.scale.set(0.5, 0.5, 1);
+  }
+}
+
+// ---- Hellbouncer: every touch makes it meaner
+function power_up(r, hit) {
+  sfx_at('bounce', r.x, r.z, clamp(hit / 12, 0.3, 0.9), 0.7 + (r.n || 0) * 0.14); vfx.sparks(r.x, r.y, r.z, 0, 1, 0, [1, 0.7, 0.3], 3);
+  if (r.small || hit < 5 || (r.n || 0) >= 6) return;
+  r.n = (r.n || 0) + 1; r.dmg *= 1.16; r.size *= 1.11; r.sp.scale.set(r.size, r.size, 1); r.last = null;
+  vfx.ring(r.x, r.z, 0.2, 1.2 + r.n * 0.35, 0.22, 0xff6a20, { y: r.y }); vfx.flash(r.x, r.y, r.z, 1.2 + r.n * 0.3, 0xff9040, 0.1);
+}
+function pinball(r, e) { // true: it bounced off this demon toward another
+  let best = null, bd = 14; for (const o of G.enemies) if (o !== e && o.alive) { const d = Math.hypot(o.x - r.x, o.z - r.z); if (d < bd && G.world.los3(r.x, r.y, r.z, o.x, o.y + o.height * 0.6, o.z)) { bd = d; best = o; } }
+  if (!best || (r.hits = (r.hits || 0) + 1) > 3) return false;
+  const l = Math.hypot(r.vx, r.vz) || 1; damage_enemy(e, r.dmg * 0.45 * roll_dmg(), r.vx / l, r.vz / l, 'bullet'); if (e.alive) knock_enemy(e, r.vx, r.vz, 7);
+  power_up(r, 12); r.last = e; r.life = Math.max(r.life, 0.9);
+  const sp = 24, dx = best.x - r.x, dy = best.y + best.height * 0.55 - r.y, dz = best.z - r.z, d = Math.hypot(dx, dy, dz) || 1, t = d / sp; r.vx = dx / d * sp; r.vz = dz / d * sp; r.vy = dy / t + 9.5 * t; return true;
 }
 
 function update_projectiles(dt) {
@@ -2532,6 +2678,7 @@ function update_projectiles(dt) {
     p.life -= dt;
     if (p.life <= 0) { remove_projectile_visual(p); G.projectiles.splice(i, 1); continue; }
     if (p.g) p.vy -= p.g * dt;
+    if (p.homing) { const tx = P.x - p.x, ty = P.y + 1.1 - p.y, tz = P.z - p.z, d = Math.hypot(tx, ty, tz) || 1, s = Math.hypot(p.vx, p.vy, p.vz), k = Math.min(1, p.homing * dt); p.vx += (tx / d * s - p.vx) * k; p.vy += (ty / d * s - p.vy) * k; p.vz += (tz / d * s - p.vz) * k; }
     const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt, nz = p.z + p.vz * dt;
     let boom = false, direct = false;
     const blocked = W.is_solid_at(nx, nz) || ny < W.floor_at(nx, nz) - 0.3; // a wall, or the side of a ledge
@@ -2555,7 +2702,7 @@ function update_projectiles(dt) {
       particles.burst(bx, by, bz, 10, { speed: 3.4, life: 0.34, up: 0.9, cols: [[1, 0.5, 0.15], [1, 0.8, 0.35], [1, 0.25, 0.06]] });
       sfx_at('fireball_hit', bx, bz, 0.85, rand(0.92, 1.1));
       if (G.state === 'playing') {
-        G._edm = p.edm;
+        G._edm = p.edm; G.srcName = p.from;
         if (direct) {
           damage_player(p.dmg, bx, bz, false);
         } else {
@@ -2565,7 +2712,7 @@ function update_projectiles(dt) {
             damage_player(Math.max(4, p.dmg * 0.72 * fall), bx, bz, false);
           }
         }
-        G._edm = 1;
+        G._edm = 1; G.srcName = null;
       }
       continue;
     }
@@ -2584,9 +2731,12 @@ function update_projectiles(dt) {
     if (Math.random() < 0.3) vfx.puff(nx, ny, nz, 1, { speed: 0.35, life: 0.45, size: 0.3, size1: 0.9, up: 0.35, cols: [[0.42, 0.22, 0.14]], alpha: 0.3 });
   }
 
+  update_novas(dt); update_fires(dt);
   // player rockets
   for (let i = G.rockets.length - 1; i >= 0; i--) {
     const r = G.rockets[i];
+    if (r.saw) { if (update_saw(r, dt)) { remove_projectile_visual(r); G.rockets.splice(i, 1); } continue; }
+    if (!r.gren) { r.vy -= 13 * dt; r.mat.rotation -= dt * 3; }
     r.life -= dt;
     if (r.life <= 0) {
       remove_projectile_visual(r); G.rockets.splice(i, 1);
@@ -2598,13 +2748,14 @@ function update_projectiles(dt) {
       r.vy -= 19 * dt;
       const wall = (x, z) => W.is_solid_at(x, z) || W.floor_at(x, z) > r.y + 0.05;
       let hit = 0;
-      if (wall(r.x + r.vx * dt, r.z)) { hit = Math.abs(r.vx); r.vx *= -0.68; }
-      if (wall(r.x, r.z + r.vz * dt)) { hit = Math.max(hit, Math.abs(r.vz)); r.vz *= -0.68; }
-      if (wall(r.x + r.vx * dt, r.z + r.vz * dt)) { r.vx *= -0.68; r.vz *= -0.68; }
+      const bk = r.small ? 0.68 : 0.94; // the coal keeps its speed off walls
+      if (wall(r.x + r.vx * dt, r.z)) { hit = Math.abs(r.vx); r.vx *= -bk; }
+      if (wall(r.x, r.z + r.vz * dt)) { hit = Math.max(hit, Math.abs(r.vz)); r.vz *= -bk; }
+      if (wall(r.x + r.vx * dt, r.z + r.vz * dt)) { r.vx *= -bk; r.vz *= -bk; }
       const y = r.y + r.vy * dt;
-      if ((y < W.floor_at(r.x, r.z) + 0.2 && r.vy < 0) || (y > W.wallH - 0.2 && r.vy > 0)) { hit = Math.max(hit, Math.abs(r.vy)); r.vy *= -0.58; r.vx *= 0.82; r.vz *= 0.82; }
-      if (hit > 2.5) { sfx_at('bounce', r.x, r.z, clamp(hit / 12, 0.3, 0.9), 0.7); vfx.sparks(r.x, r.y, r.z, 0, 1, 0, [1, 0.7, 0.3], 3); }
-      r.mat.opacity = Math.sin(r.life * r.life * -26) > 0 ? 1 : 0.45;
+      if ((y < W.floor_at(r.x, r.z) + 0.2 && r.vy < 0) || (y > W.wallH - 0.2 && r.vy > 0)) { hit = Math.max(hit, Math.abs(r.vy)); r.vy *= r.small ? -0.58 : -0.8; r.vx *= r.small ? 0.82 : 0.95; r.vz *= r.small ? 0.82 : 0.95; }
+      if (hit > 2.5) power_up(r, hit);
+      if (r.life < 0.6) r.mat.opacity = Math.sin(r.life * 60) > 0 ? 1 : 0.45;
     }
     const nx = r.x + r.vx * dt, ny = r.y + r.vy * dt, nz = r.z + r.vz * dt;
     let boom = null;
@@ -2616,13 +2767,16 @@ function update_projectiles(dt) {
       for (const e of G.enemies) {
         if (!e.alive) continue;
         const ed = Math.hypot(nx - e.x, ny - (e.y + e.height * 0.52), nz - e.z);
-        if (ed < e.radius * 1.25 + 0.5) { boom = { x: nx, y: ny, z: nz }; break; }
+        if (ed < e.radius * 1.25 + 0.5) {
+          if (r.gren && !r.small && (r.last === e || pinball(r, e))) continue; // off this one, into the next
+          boom = { x: nx, y: ny, z: nz }; break;
+        }
       }
     }
     if (boom) {
       remove_projectile_visual(r);
       G.rockets.splice(i, 1);
-      boom_rocket(r, boom.x, boom.y, boom.z, 4.3);
+      boom_rocket(r, boom.x, boom.y, boom.z, r.gren ? 4 : 5);
       continue;
     }
     r.x = nx; r.y = ny; r.z = nz;
@@ -2657,7 +2811,7 @@ function enemy_standable(x, z, r) {
   return true;
 }
 
-const boss_roar = (e) => (e.type === 'warden' ? 'warden_roar' : e.type === 'seraph' ? 'seraph_roar' : 'tyrant_roar');
+const boss_roar = (e) => (e.type === 'warden' ? 'warden_roar' : e.type === 'seraph' ? 'seraph_roar' : e.type === 'matron' ? 'matron_roar' : e.type === 'judge' ? 'judge_roar' : 'tyrant_roar');
 
 // Ground shockwaves. They hug the floor they were born on: jump, dash through, or be standing on higher ground.
 const WAVE = { speed: 13, height: 0.55, dmg: 20 };
@@ -2899,6 +3053,7 @@ function spawn_summon(e, type) {
 function update_enemy_ai(e, dt) {
   if (!e.alive) return;
   if (e.gk) { BOSS.update(e, dt); return; }
+  if (e.def.still) { BOSS.idol(e, dt); return; }
   const P = G.player, W = G.world;
   if (e.leapT > 0) { update_leap(e, dt); return; }
   update_enemy_ground(e, dt);
@@ -3157,12 +3312,18 @@ function update_flow(dt) {
 }
 
 // ------------------------------------------------------------------ player damage
+// the name on your tombstone
+function who_hit(x, z) {
+  let best = null, bd = 3.4; for (const e of G.enemies) if (e.alive) { const d = Math.hypot(e.x - x, e.z - z); if (d < bd) { bd = d; best = e; } }
+  if (best) return best.gk ? best.title : (best.mimic ? 'A MIMIC' : best.def.label); return G.keeper ? G.keeper.title : 'HELLFIRE';
+}
 function damage_player(amount, sx, sz, self = false) {
   if (G.state !== 'playing' || amount <= 0) return;
   const P = G.player;
   if (!self) {
     if (P.dashT > 0 || P.invulnT > 0 || P.graceT > 0) return; // dash i-frames, rip i-frames, spawn grace
-    amount *= G.diff.dmg * (G._edm || 1);
+    amount *= G.diff.dmg * (G._edm || 1) * RISK.hurt_mul(); RISK.on_hurt(amount);
+    G.killer = G.srcName || who_hit(sx, sz);
     if (G.mode === 'campaign') amount *= EASE_IN[G.levelIndex] || 1;
     if (G.keeper && has_pact('plated')) amount *= 0.85;
   }
@@ -3237,10 +3398,12 @@ function muzzle_world(b, d = 0.9) {
 function gun_spread(w) {
   return w.auto ? w.spread * (0.3 + 1.1 * G.bloom + (G.player.onGround ? 0 : 0.35)) : (w.spread || 0);
 }
-let crossGap = 7, crossShown = -1;
+let crossGap = 7, crossShown = -1, barShown = '';
 function update_crosshair(rdt) {
   const w = gun_of(G.weapons.primary);
   const want = clamp(4 + Math.tan(gun_spread(w)) / Math.tan(camera.fov * Math.PI / 360) * window.innerHeight / 2, 5, 64);
+  const id = G.weapons.primary, bar = id === 'railgun' && G.charge > 0 ? ['rail', G.charge] : id === 'vulcan' && G.ovh > 0.02 ? [G.jamT > 0 ? 'jam' : G.ovh > 0.7 ? 'hot' : 'heat', G.ovh] : null, key = bar ? bar[0] + Math.round(bar[1] * 40) : '';
+  if (key !== barShown) { barShown = key; dom.gunbar.className = bar ? 'on ' + bar[0] : ''; if (bar) dom.gunbar.firstElementChild.style.width = Math.round(bar[1] * 100) + '%'; }
   crossGap += (want - crossGap) * (1 - Math.exp(-rdt * 24));
   const g = Math.round(crossGap * 2) / 2;
   if (g !== crossShown) { crossShown = g; dom.crosshair.style.setProperty('--g', g + 'px'); }
@@ -3311,7 +3474,7 @@ function damage_vent(v, dmg) {
 function try_fire(which) {
   const P = G.player;
   const id = which === 'primary' ? G.weapons.primary : G.weapons.secondary;
-  const w = gun_of(id);
+  const w = gun_of(id); if (which === 'secondary') G.lv.usedSec = true;
   if (!G.weapons.owned[id]) return false;
   const oc = G.overcharge > 0 && which === 'primary'; // Overcharge: primary fires faster and costs no ammo
   if (!oc && (G.ammo[w.ammo] | 0) <= 0) {
@@ -3323,13 +3486,14 @@ function try_fire(which) {
     }
     return false;
   }
-  if (!oc && !(w.frugal && Math.random() < 0.34)) G.ammo[w.ammo]--;
+  const chg = w.charge ? clamp(G.charge, 0.12, 1) : 1; G.charge = 0;
+  if (!oc && !(w.frugal && w.fire !== 'saw' && Math.random() < 0.34)) G.ammo[w.ammo]--;
   const rate_mul = which === 'primary' && has_pact('hot_blood') ? 0.8 : 1;
-  if (which === 'primary') G.weaponCd = w.rate * (oc ? OVERCHARGE_RATE : 1) * rate_mul; else G.secCd = w.rate;
+  if (which === 'primary') G.weaponCd = w.rate * (id === 'vulcan' ? lerp(3, 1, G.rev) : 1) * (oc ? OVERCHARGE_RATE : 1) * rate_mul; else G.secCd = w.rate;
   const lucky = Math.random() < (w.luck || LUCKY.chance); // one roll per trigger pull, so a lucky shell is lucky in every pellet
-  const dmg_mul = (has_pact('glass') ? 1.35 : 1) * (w.dmgMul || 1) * (lucky ? LUCKY.mul : 1);
+  const dmg_mul = (has_pact('glass') ? 1.35 : 1) * (w.dmgMul || 1) * (lucky ? LUCKY.mul : 1) * (w.charge ? 0.3 + 0.7 * chg * chg : 1);
   G.heat = Math.min(1, G.heat + (w.auto ? 0.05 : 0.3));
-  G.weaponFlashT = id === 'thumper' || id === 'railgun' ? 0.09 : id === 'nova' ? 0.1 : id === 'scattergun' ? 0.08 : 0.05;
+  G.weaponFlashT = id === 'thumper' || id === 'railgun' ? 0.09 : id === 'nova' ? 0.1 : id === 'scattergun' ? 0.11 : 0.05;
   G.weaponFlashMax = G.weaponFlashT;
   G.recoil = Math.min(1.5, G.recoil + w.kick * 10);
   G.recoilPitch = Math.min(0.1, G.recoilPitch + w.kick * 0.56);
@@ -3347,15 +3511,15 @@ function try_fire(which) {
 
   const b = aim_basis();
   muzzleLight.position.set(camera.position.x + b.fwd.x * 1.1, camera.position.y + b.fwd.y * 1.1 - 0.1, camera.position.z + b.fwd.z * 1.1);
-  muzzleLight.intensity = (id === 'scattergun' ? 130 : id === 'thumper' ? 105 : id === 'nova' ? 150 : id === 'railgun' ? 150 : 66) * rand(0.85, 1.15);
+  muzzleLight.intensity = (id === 'scattergun' ? 170 : id === 'thumper' ? 120 : id === 'nova' ? 160 : id === 'railgun' ? 70 + 130 * chg : id === 'pyre' ? 60 : id === 'sawmill' ? 40 : 66) * rand(0.85, 1.15);
   muzzleLight.color.setHex(id === 'railgun' ? 0x90ffb0 : id === 'nova' ? 0x80e0ff : w.mod && (w.burning || w.shock || w.vampire) ? w.tracer : 0xffa850);
-  audio.play(w.sfx, w.vol, rand(0.95, 1.05));
+  audio.play(w.sfx, w.vol * (w.charge ? 0.5 + 0.5 * chg : 1), w.charge ? 1.5 - 0.5 * chg : id === 'vulcan' ? 0.85 + G.rev * 0.3 + G.ovh * 0.15 : rand(0.95, 1.05));
   // muzzle blast: flare + forward smoke + hot streak fan (camera-space origin)
   {
     const { x: mx, y: my, z: mz } = muzzle_world(b, 0.95);
     const cold = id === 'nova' || id === 'railgun';
-    vfx.muzzle(mx, my, mz, b.fwd.x, b.fwd.y, b.fwd.z, cold ? [0.55, 0.9, 1] : [1, 0.8, 0.42],
-      { hex: id === 'railgun' ? 0x9dffb0 : cold ? 0x7fe8ff : 0xffc060, scale: id === 'scattergun' || id === 'thumper' ? 1.5 : cold ? 1.8 : 1 });
+    if (w.fire !== 'flame') vfx.muzzle(mx, my, mz, b.fwd.x, b.fwd.y, b.fwd.z, cold ? [0.55, 0.9, 1] : [1, 0.8, 0.42],
+      { hex: id === 'railgun' ? 0x9dffb0 : cold ? 0x7fe8ff : 0xffc060, scale: id === 'scattergun' ? 2.1 : id === 'thumper' ? 1.7 : cold ? 1.8 : 1 });
     // spent brass tumbles out to the right
     const shells = id === 'ripper' || id === 'vulcan' ? 1 : id === 'scattergun' ? 2 : 0;
     for (let k = 0; k < shells; k++) {
@@ -3367,24 +3531,26 @@ function try_fire(which) {
   alert_noise(P.x, P.z, w.alert);
   G.lv.shots++;
 
-  if (w.fire === 'grenade') {
-    const o = muzzle_world(b, 0.7), dir = aim_dir(0);
-    spawn_rocket(o, dir, dmg_mul);
-    const r = G.rockets[G.rockets.length - 1]; r.gun = w;
-    r.gren = true; r.dmg = w.dmg * dmg_mul; r.life = 1.6;
-    r.vx = dir.x * 21 + P.vx * 0.4; r.vy = dir.y * 21 + 3.6; r.vz = dir.z * 21 + P.vz * 0.4;
-    r.sp.scale.set(0.8, 0.8, 1); r.mat.color.setHex(0xff8a3a);
+  if (w.fire === 'flame') fire_flame(w, dmg_mul, b);
+  else if (w.fire === 'saw') {
+    const dir = aim_dir(0), o = muzzle_world(b, 0.8), hot = G.sawHot > 0, big = w.blastMul || 1; G.sawHot = 0;
+    const r = spawn_rocket(o, dir, 1, hot ? 'sawHot' : 'saw');
+    Object.assign(r, { saw: true, gun: w, hot, sizeMul: big, left: 2, age: 0, cut: new Set(), dmg: w.dmg * dmg_mul * (hot ? 1.6 : 1), vx: dir.x * 36, vy: dir.y * 36, vz: dir.z * 36 });
+    r.sp.scale.set(1.5 * big, 1.5 * big, 1);
+  } else if (w.fire === 'grenade') {
+    const o = muzzle_world(b, 0.7), dir = aim_dir(0), r = spawn_rocket(o, dir, 1, 'ball'); r.gun = w;
+    r.gren = true; r.dmg = w.dmg * dmg_mul; r.life = 2.4;
+    r.vx = dir.x * 25 + P.vx * 0.4; r.vy = dir.y * 25 + 3.2; r.vz = dir.z * 25 + P.vz * 0.4;
   } else if (w.fire === 'rocket') {
     const origin = {
       x: camera.position.x + b.fwd.x * 0.75 + b.right.x * 0.3 - b.up.x * 0.28,
       y: camera.position.y + b.fwd.y * 0.75 + b.right.y * 0.3 - b.up.y * 0.28,
       z: camera.position.z + b.fwd.z * 0.75 + b.right.z * 0.3 - b.up.z * 0.28,
     };
-    const dir = aim_dir(0);
-    spawn_rocket(origin, dir, dmg_mul); G.rockets[G.rockets.length - 1].gun = w;
-    particles.burst(origin.x, origin.y, origin.z, 6, { speed: 2.2, life: 0.25, up: 0.4, cols: [[0.6, 0.55, 0.5], [1, 0.6, 0.25]] });
-    vfx.sparks(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, [1, 0.7, 0.3], 8);
-    vfx.puff(origin.x, origin.y, origin.z, 3, { speed: 1.2, life: 0.6, size: 0.5, size1: 1.5, up: 0.4, alpha: 0.45 });
+    const dir = aim_dir(0), r = spawn_rocket(origin, dir, dmg_mul, 'shell'); r.gun = w; r.vy += 4.2;
+    vfx.ring(origin.x + dir.x, origin.z + dir.z, 0.2, 2.2, 0.3, 0xffb060, { y: origin.y }); G.shake = Math.max(G.shake, 0.22);
+    vfx.sparks(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, [1, 0.7, 0.3], 12);
+    vfx.puff(origin.x + dir.x, origin.y, origin.z + dir.z, 5, { speed: 2, life: 0.8, size: 0.5, size1: 1.9, up: 0.5, alpha: 0.4 });
   } else if (w.fire === 'nova') {
     const dir = aim_dir(0);
     const origin = camera.position.clone();
@@ -3420,9 +3586,11 @@ function try_fire(which) {
     const sy = camera.position.y + b.right.y * 0.32 - b.up.y * 0.26 + b.fwd.y * 0.6;
     const sz = camera.position.z + b.right.z * 0.32 - b.up.z * 0.26 + b.fwd.z * 0.6;
     const ex = origin.x + dir.x * T, ey = origin.y + dir.y * T, ez = origin.z + dir.z * T;
-    beams.add(sx, sy, sz, ex, ey, ez, 0x58d8ff, 0.25, 0.13, 1.6);
-    beams.add(sx, sy, sz, ex, ey, ez, 0xcafcff, 0.17, 0.05, 1.9);
-    beams.add(sx, sy, sz, ex, ey, ez, 0xffffff, 0.1, 0.0, 2.0);
+    const from = { x: sx, y: sy, z: sz }, to = { x: ex, y: ey, z: ez };
+    ribs.beam(from, to, { hex: w.tracer, w: 0.5, w1: 0.08, life: 0.42, bright: 1.2 }); ribs.beam(from, to, { hex: 0xffffff, w: 0.16, life: 0.2, bright: 1.6 });
+    for (let k = 0; k < 2; k++) arc(ribs, from, to, 0x9af0ff, { n: 12, amp: 0.9, w: 0.045, life: 0.24 });
+    { const step = 4.2, n = Math.min(9, Math.floor(T / step)), big = w.blastMul || 1; for (let k = 1; k <= n; k++) G.novas.push({ x: origin.x + dir.x * step * k, y: Math.max(0.5, origin.y + dir.y * step * k), z: origin.z + dir.z * step * k, t: 0.16 + k * 0.045, r: 2.7 * big, dmg: 38 * dmg_mul, gun: w, k });
+      G.novas.push({ x: ex - dir.x * 0.4, y: ey, z: ez - dir.z * 0.4, t: 0.2 + n * 0.045, r: 3.6 * big, dmg: 60 * dmg_mul, gun: w, k: n, lead: true }); }
     particles.burst(ex, ey, ez, 18, { speed: 6, life: 0.4, up: 1.2, gravity: 3, cols: [[0.45, 0.9, 1], [0.8, 1, 1], [0.2, 0.55, 1]] });
     particles.burst(sx, sy, sz, 6, { speed: 2.4, life: 0.22, up: 0.5, gravity: 2, cols: [[0.45, 0.9, 1], [0.8, 1, 1]] });
     vfx.mark(ex, ey, ez, -dir.x, -dir.y, -dir.z, [0.6, 0.92, 1]);
@@ -3436,7 +3604,7 @@ function try_fire(which) {
     const pellets = (w.pellets || 1) * (w.volley || 1), multi = (w.pellets || 1) > 1;
     const pierce = w.pierce || (has_pact('swarm') && (w.id === 'ripper' || w.id === 'vulcan') ? 1 : 0);
     const { x: sx, y: sy, z: sz } = muzzle_world(b);
-    let crit = false;
+    let crit = false, walls = w.charge && chg >= 0.98 ? 2 : 0; const struck = new Map();
     for (let i = 0; i < pellets; i++) {
       const spread = multi ? w.spread * (i === 0 ? 0.45 : 1) : i ? coneNow + w.spread : coneNow;
       const dir = aim_dir(spread);
@@ -3444,33 +3612,38 @@ function try_fire(which) {
       let rangeLeft = w.range || 75;
       let bx = sx, by = sy, bz = sz;
       const skip = [];
+      let punch = 1;
       for (let pass = 0; pass <= pierce; pass++) {
         const out = cast_hitscan({ x: ox, y: oy, z: oz }, dir, rangeLeft, skip);
+        const from = { x: bx, y: by, z: bz };
+        if (out.enemy && multi) struck.set(out.enemy, (struck.get(out.enemy) || 0) + 1);
         if (w.id === 'railgun') {
-          beams.add(bx, by, bz, out.point.x, out.point.y, out.point.z, w.tracer, 0.34, 0.05, 1.7);
-          beams.add(bx, by, bz, out.point.x, out.point.y, out.point.z, 0xffffff, 0.12, 0, 2);
+          ribs.beam(from, out.point, { hex: w.tracer, w: 0.1 + 0.36 * chg, w1: 0.02, life: 0.3 + 0.5 * chg, bright: 1.3 }); ribs.beam(from, out.point, { hex: 0xffffff, w: 0.05 + 0.1 * chg, life: 0.16, bright: 2 });
+          if (chg > 0.6) arc(ribs, from, out.point, 0xa0ffc0, { n: 14, amp: 0.8, w: 0.04, life: 0.4 });
           // corkscrew of motes hanging along the slug's path
           const L = Math.min(out.t, 40), steps = Math.floor(L / 0.55);
           for (let q = 1; q < steps; q++) {
-            const f = q / steps * L, a = q * 0.8, c = Math.cos(a) * 0.16, s = Math.sin(a) * 0.16;
-            vfx.add.spawn(ox + dir.x * f + b.right.x * c + b.up.x * s, oy + dir.y * f + b.up.y * s - 0.12, oz + dir.z * f + b.right.z * c + b.up.z * s, b.right.x * c * 2, s * 2, b.right.z * c * 2, 0.5, 0.45, 1, 0.6, 0.11, 0.02, 0, 1, 0, 1);
+            const f = q / steps * L, a = q * 0.8, c = Math.cos(a) * 0.3 * chg, s = Math.sin(a) * 0.3 * chg;
+            vfx.add.spawn(ox + dir.x * f + b.right.x * c + b.up.x * s, oy + dir.y * f + b.up.y * s - 0.12, oz + dir.z * f + b.right.z * c + b.up.z * s, b.right.x * c * 2, s * 2, b.right.z * c * 2, 0.7, 0.45, 1, 0.6, 0.13, 0.02, 0, 1, 0, 1);
           }
         } else {
-          // faint line plus a bright slug racing down it
-          beams.add(bx, by, bz, out.point.x, out.point.y, out.point.z, oc ? 0xffcf4a : w.tracer, 0.06, multi ? 0.004 : 0.008, multi ? 0.55 : 0.6);
-          const tl = Math.hypot(out.point.x - bx, out.point.y - by, out.point.z - bz);
-          if (tl > 3) vfx.streak(bx, by, bz, out.point.x - bx, out.point.y - by, out.point.z - bz, oc ? [1, 0.85, 0.3] : tracer_rgb(w), { len: Math.min(3.2, tl * 0.4), life: Math.min(0.16, tl / 190), speed: 170 });
+          // each gun throws its own metal: red claws, fat orange pellets, a yellow rope of lead
+          const red = w.id === 'vulcan' && (G.burst % 4 === 0 || G.ovh > 0.7), T = w.id === 'vulcan' ? { w: red ? 0.1 : 0.062, len: 6, speed: 230 } : multi ? { w: 0.075, len: 1.5, speed: 120 } : { w: 0.05, len: 1.7, speed: 190 };
+          ribs.bolt(from, out.point, { hex: oc ? 0xffcf4a : red ? 0xff5020 : w.tracer, ...T, bright: 1.35 });
+          if (w.id === 'ripper') { const s = G.burst % 2 ? 0.09 : -0.09; ribs.bolt({ x: bx + b.right.x * s, y: by + 0.05, z: bz + b.right.z * s }, out.point, { hex: 0xff3018, w: 0.025, len: 3.2, speed: 190 }); }
         }
         if (out.enemy) {
           anyHit = true;
           if (oc) out.enemy.scorched = true;
-          const fall = w.id === 'scattergun' ? clamp(1 - Math.max(0, out.t - 14) / 32 * 0.65, 0.35, 1) : 1;
+          const fall = w.id === 'scattergun' ? clamp(1 - Math.max(0, out.t - 10) / 26 * 0.75, 0.25, 1) : 1;
           const far = w.id === 'ripper' || w.id === 'vulcan' ? clamp(1 - Math.max(0, out.t - 24) / 60, 0.6, 1) : 1; // automatics lose bite at range, the railgun never does
           const head = !multi && out.point.y > out.enemy.y + out.enemy.height * CRIT_HEIGHT;
           if (head) { crit = true; vfx.flash(out.point.x, out.point.y, out.point.z, 1.5, 0xfff2b0, 0.09); }
-          const n = w.dmg * dmg_mul * fall * far * roll_dmg() * (head ? (out.enemy.def.boss ? 1.3 + ((w.crit || 1.5) - 1.5) * 0.5 : w.crit || 1.5) : 1);
+          const n = w.dmg * dmg_mul * fall * far * punch * roll_dmg() * (head ? (out.enemy.def.boss ? 1.3 + ((w.crit || 1.5) - 1.5) * 0.5 : w.crit || 1.5) : 1);
           damage_enemy(out.enemy, n, dir.x, dir.z, 'bullet', head || lucky ? { type: 'bullet', crit: head, lucky } : null);
           gun_effects(w, out.enemy, n, out.point, multi ? 0.35 : 1);
+          if (w.shred) shred(out.enemy, w, out.point, dir.x, dir.z);
+          if (w.id === 'vulcan' && G.ovh > 0.7 && Math.random() < 0.3) ignite(out.enemy, 10); // red-hot belt
           if (w.blast && Math.random() < (multi ? 0.12 : w.auto ? 0.13 : 0.8)) explode_at(out.point.x, out.point.y, out.point.z, 2.3, 14 + w.dmg * 0.5);
           particles.burst(out.point.x, out.point.y, out.point.z, 3, { speed: 3.4, life: 0.3, up: 0.5, cols: [[0.85, 0.08, 0.04], [0.55, 0.03, 0.02]] });
           vfx.hit(out.point.x, out.point.y, out.point.z, -dir.x, 0.45, -dir.z, { color: oc ? [1, 0.86, 0.4] : [1, 0.7, 0.3], hex: oc ? 0xffd050 : 0xffb050, scale: oc ? 1.25 : 1 });
@@ -3507,19 +3680,57 @@ function try_fire(which) {
           }
           vfx.mark(out.point.x, out.point.y, out.point.z, -dir.x, -dir.y, -dir.z, [1, 0.86, 0.55]);
           if (Math.random() < 0.3) vfx.puff(out.point.x, out.point.y, out.point.z, 1, { speed: 0.6, life: 0.45, size: 0.25, size1: 0.8, up: 0.25, cols: [[0.5, 0.46, 0.42]], alpha: 0.35 });
+          if (walls > 0 && out.t < rangeLeft - 0.5) { // full charge: find the far side of the wall and carry on, at half strength
+            let q = 0.6; while (q < 7 && G.world.is_solid_at(out.point.x + dir.x * q, out.point.z + dir.z * q)) q += 0.5;
+            const nx = out.point.x + dir.x * q, ny = out.point.y + dir.y * q, nz = out.point.z + dir.z * q;
+            if (q < 7 && ny > G.world.floor_at(nx, nz) + 0.1 && ny < G.world.wallH - 0.1) {
+              walls--; punch *= 0.6; ox = bx = nx; oy = by = ny; oz = bz = nz; rangeLeft -= out.t + q; vfx.debris(nx, ny, nz, 8, [[0.4, 0.36, 0.32], [0.25, 0.22, 0.2]], 7, { life: 0.8, size: 0.14 }); vfx.flash(nx, ny, nz, 2, 0x9dffb0, 0.12);
+              if (rangeLeft > 1) continue;
+            }
+          }
         }
         break;
       }
     }
     if (anyHit) { G.lv.hits++; hit_marker(crit ? 'crit' : 'hit'); audio.play(crit ? 'crit' : 'hit_tick', crit ? 0.5 : 0.3, rand(0.96, 1.04)); }
-    if (w.id === 'railgun') G.shake = Math.max(G.shake, 0.34);
+    if (w.id === 'railgun') G.shake = Math.max(G.shake, 0.15 + 0.4 * chg);
+    if (multi) buckshot(struck, pellets, b);
   }
   update_hud(true);
   return true;
 }
 
-const _tc = new THREE.Color(), _trgb = {};
-function tracer_rgb(w) { return _trgb[w.tracer] || (_tc.setHex(w.tracer), _trgb[w.tracer] = [Math.max(0.25, _tc.r), Math.max(0.25, _tc.g), Math.max(0.2, _tc.b)]); }
+// the Scattergun shoves: bodies fly, and so do you when your feet leave the floor
+function buckshot(struck, pellets, b) {
+  const P = G.player; let best = 0;
+  for (const [e, n] of struck) {
+    const d = dist_to_player(e.x, e.z), k = n / pellets * clamp(1.5 - d / 16, 0.2, 1.5); best = Math.max(best, d < 6 ? n / pellets : 0);
+    if (!e.gk) { knock_enemy(e, e.x - P.x, e.z - P.z, 26 * k, true); if (k > 0.4 && e.alive && !e.def.boss) { e.state = 'pain'; e.stateT = 0.42; e.vy = Math.max(e.vy, 3.5 * k); } }
+  }
+  if (best > 0.5) { G.hitstop = Math.max(G.hitstop, 0.045); popup_screen('POINT BLANK', 'gold', window.innerWidth / 2, window.innerHeight * 0.6, 0.6, 15); }
+  const air = P.onGround ? 3 : 11; P.vx -= b.fwd.x * air; P.vz -= b.fwd.z * air; if (!P.onGround) P.vy = clamp(P.vy - b.fwd.y * 9, -20, 11);
+  audio.play('pump', 0.7, 1);
+}
+// one lick of the Pyre: a cone, cut by walls, that leaves the floor burning
+function fire_flame(w, mul, b) {
+  const P = G.player, o = camera.position, reach = w.reach * (w.blastMul || 1), dir = aim_dir(0), m = muzzle_world(b, 0.8), wall = ray_limit(o, dir, reach);
+  for (let k = 0; k < 5; k++) {
+    const d = aim_dir(0.13), s = rand(13, 22);
+    vfx.add.spawn(m.x + d.x * k * 0.25, m.y + d.y * k * 0.25, m.z + d.z * k * 0.25, d.x * s + P.vx * 0.5, d.y * s + rand(0, 1.2), d.z * s + P.vz * 0.5, wall / s * rand(0.75, 1.05), 1, rand(0.38, 0.7), rand(0.08, 0.22), 0.22, 1.7, -2, 0.7, 0, 1);
+  }
+  if (Math.random() < 0.3) vfx.puff(o.x + dir.x * wall * 0.8, o.y + dir.y * wall * 0.8, o.z + dir.z * wall * 0.8, 1, { speed: 0.6, life: 0.8, size: 0.5, size1: 1.8, up: 1.4, alpha: 0.18 });
+  let hit = false;
+  for (const e of G.enemies) {
+    if (!e.alive) continue; const ex = e.x - o.x, ey = e.y + e.height * 0.5 - o.y, ez = e.z - o.z, d = Math.hypot(ex, ey, ez) || 1; if (d > reach + e.radius) continue;
+    if ((ex * dir.x + ey * dir.y + ez * dir.z) / d < Math.cos(0.2 + Math.atan(e.radius * 1.1 / d)) || !G.world.los3(o.x, o.y, o.z, e.x, e.y + e.height * 0.6, e.z)) continue;
+    hit = true; const n = w.dmg * mul * roll_dmg() * clamp(1.35 - d / reach * 0.6, 0.6, 1.3);
+    damage_enemy(e, n, ex / d, ez / d, 'burn'); if (e.alive) { ignite(e, 14); gun_effects(w, e, n, { x: e.x, y: e.y + e.height * 0.5, z: e.z }, 0.5); }
+  }
+  for (const q of G.barrels) if (q.alive && Math.hypot(q.x - o.x, q.z - o.z) < reach && (q.x - o.x) * dir.x + (q.z - o.z) * dir.z > Math.hypot(q.x - o.x, q.z - o.z) * 0.95) damage_barrel(q, 3);
+  for (const v of G.vents) if (v.alive && Math.hypot(v.x - o.x, v.z - o.z) < reach && (v.x - o.x) * dir.x + (v.z - o.z) * dir.z > Math.hypot(v.x - o.x, v.z - o.z) * 0.93) damage_vent(v, w.dmg * mul);
+  if (hit) { G.lv.hits++; hit_marker('hit'); }
+  if (Math.random() < 0.22) { const t = wall * rand(0.6, 0.96), x = o.x + dir.x * t, z = o.z + dir.z * t; if (o.y + dir.y * t < G.world.floor_at(x, z) + 1.4) add_fire(x, z); }
+}
 
 function do_jump() {
   const P = G.player;
@@ -3725,7 +3936,8 @@ function update_player(dt) {
     if (P.hp <= 0) { P.hp = 0; dom.lavaflash.classList.remove('on'); die(); return; }
   } else dom.lavaflash.classList.remove('on');
 
-  const speed = PLAYER.speed * (inLava ? 0.7 : 1) * (G.overcharge > 0 ? 1.12 : 1);
+  // a spinning Vulcan and a charging coil weigh you down
+  const speed = PLAYER.speed * (inLava ? 0.7 : 1) * (G.overcharge > 0 ? 1.12 : 1) * (1 - 0.2 * G.spin - 0.15 * G.charge);
   if (P.dashT > 0) {
     P.dashT -= dt;
     const k = clamp(P.dashT / PLAYER.dashTime, 0, 1);
@@ -3809,15 +4021,34 @@ function update_player(dt) {
   } else G.secLatch = false;
 
   const pw = gun_of(G.weapons.primary), sw = gun_of(G.weapons.secondary);
-  if (G.weapons.primary === 'vulcan') {
-    if (priHeld) {
+  const pid = G.weapons.primary, dry = !(G.ammo[pw.ammo] > 0) && !(G.overcharge > 0);
+  if (G.sawHot > 0) G.sawHot -= dt;
+  if (G.jamT > 0) { // cooked: it vents, you wait
+    G.jamT -= dt; G.ovh = Math.max(0, G.ovh - dt / 1.6); if (Math.random() < dt * 30) { const q = muzzle_world(aim_basis(), 0.9); vfx.puff(q.x, q.y, q.z, 1, { speed: 0.6, life: 0.8, size: 0.08, size1: 0.6, up: 1.4, alpha: 0.3 }); }
+    if (G.jamT <= 0) audio.play('switch', 0.8, 0.8);
+  }
+  if (pid === 'vulcan') {
+    const go = priHeld && G.jamT <= 0 && !dry;
+    if (go) {
       G.spin = Math.min(1, G.spin + dt / pw.spinup); G.spinIdle = 0;
       if (G.spin >= 1 && !G.spinReady) { G.spinReady = true; audio.play('fire_loop', 0.32, 1.35); }
+      if (G.spin >= 1) { G.rev = Math.min(1, G.rev + dt / 1.5); if (!(G.overcharge > 0)) G.ovh += dt / 5; }
+      if (G.ovh >= 1) { G.ovh = 1; G.jamT = 1.6; G.spin = 0; audio.play('steam', 0.9, 1); say('VULCAN COOKED — LET IT BREATHE', 'warn', 1500); }
     } else {
-      G.spinIdle += dt;
+      G.spinIdle += dt; G.rev = Math.max(0, G.rev - dt / 0.8); if (G.jamT <= 0) G.ovh = Math.max(0, G.ovh - dt / 2);
       if (G.spinIdle > 0.12) { G.spin = Math.max(0, G.spin - dt / 0.5); if (G.spin <= 0) G.spinReady = false; }
     }
-  } else { G.spin = 0; G.spinReady = false; }
+    if (G.spin > 0.02) audio.loop('spin', 0.5 * G.spin, 0.5 + G.spin * 0.5 + G.rev * 0.7);
+  } else { G.spin = 0; G.spinReady = false; G.rev = 0; if (G.jamT <= 0) G.ovh = Math.max(0, G.ovh - dt / 2); }
+  if (pw.charge) {
+    if (priHeld && G.weaponCd <= 0 && !dry) {
+      const was = G.charge; G.charge = Math.min(1, G.charge + dt / pw.charge); audio.loop('charge', 0.3 + 0.4 * G.charge, 0.6 + G.charge * 1.5);
+      G.shake = Math.max(G.shake, G.charge * 0.13); if (was < 1 && G.charge >= 1) { audio.play('charged', 0.7, 1); FEEL.gunY.v += 160; }
+      if (Math.random() < dt * 40 * G.charge) { const q = muzzle_world(aim_basis(), 0.9), a = rand(0, TAU), s = rand(0.2, 0.5); arc(ribs, { x: q.x + Math.cos(a) * s, y: q.y + Math.sin(a) * s, z: q.z }, q, 0x90ffb0, { n: 3, amp: 0.12, w: 0.012, life: 0.07 }); }
+    }
+  } else G.charge = 0;
+  if (pw.fire === 'flame' && priHeld && !dry) audio.loop('flame', 0.75, 1);
+  if (pid === 'sawmill' || G.rockets.some((r) => r.saw)) audio.loop('saw', 0.16, 1);
 
   // camera first so shots leave from the current eye
   update_camera(dt);
@@ -3825,7 +4056,8 @@ function update_player(dt) {
   // primary + secondary run on independent clocks so both can be fired together
   if (G.weaponCd <= 0) {
     let wantPrimary = false;
-    if (pw.auto) wantPrimary = priHeld && (G.weapons.primary !== 'vulcan' || G.spin >= 1);
+    if (pw.auto) wantPrimary = priHeld && (pid !== 'vulcan' || (G.jamT <= 0 && (G.spin >= 1 || dry)));
+    else if (pw.charge) { G.primBuf = 0; wantPrimary = (G.charge > 0 && !priHeld) || (dry && priHeld); }
     else if (G.primBuf > 0) { G.primBuf = 0; wantPrimary = true; }
     if (wantPrimary) {
       if (G.viewId !== G.weapons.primary) set_view(G.weapons.primary, 0, 0.55);
@@ -3874,7 +4106,7 @@ function update_camera(dt) {
   camera.rotation.x = P.pitch + G.recoilPitch + FEEL.pitch.x * amt + shP;
   camera.rotation.y = P.yaw + G.recoilYaw + shY;
   camera.rotation.z = shR + (FEEL.roll.x + lean) * Math.min(1, amt);
-  const fov = G.settings.fov + FEEL.fov.x + (G.overcharge > 0 ? 4 : 0);
+  const fov = G.settings.fov + FEEL.fov.x + (G.overcharge > 0 ? 4 : 0) - G.charge * 9 - G.rev * 2;
   fovNow = fovNow ? fovNow + (fov - fovNow) * (1 - Math.exp(-dt * 22)) : fov;
   if (Math.abs(camera.fov - fovNow) > 0.02) {
     camera.fov = fovNow; camera.updateProjectionMatrix(); vfx.set_viewport(window.innerHeight, fovNow);
@@ -3891,6 +4123,7 @@ function update_camera(dt) {
   for (const l of projLights) l.intensity = 0;
   let li = 0;
   for (const r of G.rockets) {
+    if (r.saw && !r.hot) continue;
     if (li >= projLights.length) break;
     projLights[li].position.set(r.x, r.y, r.z);
     projLights[li].color.setHex(0xffa040); projLights[li].intensity = 24; li++;
@@ -3907,41 +4140,9 @@ function hex_rgba(hex, a) {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
-function draw_star(g, x, y, size, cols) {
-  g.save();
-  g.globalCompositeOperation = 'lighter';
-  const gr = g.createRadialGradient(x, y, 0, x, y, size);
-  gr.addColorStop(0, hex_rgba(cols[0], 1)); gr.addColorStop(0.28, hex_rgba(cols[1], 0.9)); gr.addColorStop(0.65, hex_rgba(cols[2], 0.42)); gr.addColorStop(1, hex_rgba(cols[2], 0));
-  g.fillStyle = gr; g.beginPath(); g.arc(x, y, size, 0, TAU); g.fill();
-  for (let i = 0; i < 8; i++) {
-    const a = i / 8 * TAU + Math.random() * 0.3;
-    const len = size * (0.72 + Math.random() * 0.85);
-    const wd = 0.9 + Math.random() * 1.1;
-    g.fillStyle = hex_rgba(i % 2 ? cols[1] : cols[0], 0.85);
-    g.beginPath();
-    g.moveTo(x + Math.cos(a + Math.PI / 2) * wd, y + Math.sin(a + Math.PI / 2) * wd);
-    g.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
-    g.lineTo(x - Math.cos(a + Math.PI / 2) * wd, y - Math.sin(a + Math.PI / 2) * wd);
-    g.closePath(); g.fill();
-  }
-  g.fillStyle = hex_rgba(cols[0], 1); g.beginPath(); g.arc(x, y, size * 0.22, 0, TAU); g.fill();
-  g.restore();
-}
 function draw_muzzle(g, w, art, k) {
-  const [mx, my] = art.muzzle;
-  const cols = FLASH_COLORS[w.flash] || FLASH_COLORS.bullet;
-  const base = w.flash === 'nova' ? 34 : w.flash === 'rail' ? 30 : w.flash === 'double' ? 31 : w.flash === 'thump' ? 26 : w.flash === 'minigun' ? 20 : 18;
-  const size = base * (0.8 + 0.35 * k);
-  if (w.flash === 'double') { draw_star(g, mx - 12, my + 3, size * 0.68, cols); draw_star(g, mx + 12, my + 3, size * 0.68, cols); }
-  draw_star(g, mx, my, size, cols);
-  if (w.flash === 'nova') {
-    g.save(); g.globalCompositeOperation = 'lighter'; g.strokeStyle = hex_rgba(cols[1], 0.85); g.lineWidth = 2.2;
-    for (let i = 0; i < 5; i++) {
-      const a = rand(-Math.PI, 0);
-      g.beginPath(); g.moveTo(mx, my); g.lineTo(mx + Math.cos(a) * size * rand(1.2, 2.1), my + Math.sin(a) * size * rand(1.2, 2.1)); g.stroke();
-    }
-    g.restore();
-  }
+  const [mx, my] = art.muzzle, cols = FLASH_COLORS[w.flash] || FLASH_COLORS.bullet;
+  g.save(); g.globalCompositeOperation = 'lighter'; (MUZZLES[w.flash] || MUZZLES.bullet)(g, mx, my, 0.6 + 0.4 * k, cols, G.rt); g.restore();
 }
 // eases to 1 with a small overshoot, so a drawn gun pops up and settles
 function ease_back(t) { const u = clamp(t, 0, 1) - 1; return 1 + 2.4 * u * u * u + 1.4 * u * u; }
@@ -3986,7 +4187,7 @@ function draw_weapon() {
   const dy = 436 + bobY + swayY + clamp(FEEL.gunY.x, -34, 90) + sw * 275 + clamp(G.player.vy * -2.2, -16, 26);
   wctx.save();
   wctx.imageSmoothingEnabled = false;
-  wctx.translate(dx, dy);
+  wctx.translate(dx + (G.spin + G.charge) * rand(-2.5, 2.5), dy + (G.spin + G.charge) * rand(-2, 2));
   wctx.rotate(swayX * 0.0017 + Math.sin(G.bobPhase) * 0.011 * G.bobAmt - kick * 0.02 + clamp(FEEL.gunR.x, -0.22, 0.12) + sw * 0.06);
   // the gun drives back toward you on each shot, then the pump, coil or drum works
   const cd = WEAPONS[vid].cat === 'primary' ? G.weaponCd : G.secCd, cyc = clamp(1 - cd / w.rate, 0, 1), z = 1 + clamp(kick, 0, 1) * 0.055;
@@ -3997,8 +4198,13 @@ function draw_weapon() {
   wctx.drawImage(skin.base, -120, -150);
   // the blast lights the metal, and held fire leaves the barrel glowing
   if (fl > 0) { wctx.globalCompositeOperation = 'lighter'; wctx.globalAlpha = 0.65 * fl; wctx.drawImage(skin.lit, -120, -150); wctx.globalAlpha = 1; wctx.globalCompositeOperation = 'source-over'; }
-  const cold = vid === 'railgun' || vid === 'nova', charge = cold ? cyc * cyc * (0.4 + Math.sin(G.rt * 9) * 0.1) : Math.max(0, G.heat - 0.25);
-  if (charge > 0.02) glow_spot(wctx, mx - 120, my - 150 + (cold ? 16 : 8), cold ? 30 : 24, vid === 'railgun' ? '#5aff90' : cold ? '#5ad8ff' : '#ff5a14', charge);
+  const cold = vid === 'railgun' || vid === 'nova', charge = vid === 'railgun' ? 0.15 + G.charge * 0.85 : cold ? cyc * cyc * (0.4 + Math.sin(G.rt * 9) * 0.1) : vid === 'vulcan' ? G.ovh * 1.1 : vid === 'pyre' ? 0.45 + Math.sin(G.rt * 21) * 0.12 : Math.max(0, G.heat - 0.25);
+  if (charge > 0.02) glow_spot(wctx, mx - 120, my - 150 + (cold ? 16 : 8), vid === 'railgun' ? 22 + 26 * G.charge : cold ? 30 : vid === 'vulcan' ? 24 + 22 * G.ovh : 24, vid === 'railgun' ? '#5aff90' : cold ? '#5ad8ff' : '#ff5a14', charge);
+  if (vid === 'vulcan' && G.spin > 0.02) { // the barrels turn
+    G.spinA = (G.spinA || 0) + G.spin * (0.25 + G.rev * 0.5);
+    for (let i = 0; i < 6; i++) { const a = G.spinA + i / 6 * TAU, x = Math.cos(a) * 11, y = -120 + Math.sin(a) * 7.5; wctx.fillStyle = '#0a0e12'; wctx.beginPath(); wctx.ellipse(x, y, 5.4, 4.4, 0, 0, TAU); wctx.fill(); wctx.fillStyle = G.ovh > 0.55 ? 'rgb(255,' + Math.round(150 - G.ovh * 100) + ',40)' : '#6b7a88'; wctx.beginPath(); wctx.ellipse(x, y, 4, 3.1, 0, 0, TAU); wctx.fill(); wctx.fillStyle = '#030405'; wctx.beginPath(); wctx.ellipse(x, y, 2.6, 2, 0, 0, TAU); wctx.fill(); }
+  }
+  if (vid === 'sawmill' && G.ammo.saws > 0) draw_saw(wctx, 0, -108, 27 * clamp(1 - cd / w.rate * 1.2, 0.05, 1), G.rt * 14, G.sawHot > 0);
   if (w.mod) glow_spot(wctx, 0, -52, 44, RARITY[w.mod.tier].color, 0.13 + w.mod.tier * 0.05 + Math.sin(G.rt * 3) * 0.03);
   if (fl > 0) { wctx.save(); wctx.translate(-120, -150); draw_muzzle(wctx, w, art, fl); wctx.restore(); }
   wctx.restore();
@@ -4063,10 +4269,17 @@ function set_diff(key) {
     const el = $('diff-best'); if (el) el.textContent = 'NIGHTMARE UNLOCKED BY CLEARING A RUN ON SLAYER OR GRUNT';
     return;
   }
-  G.diffKey = key; G.diff = DIFFS[key];
+  G.diffKey = key; G.diff = RISK.make_diff(DIFFS[key]);
   sync_diff_ui();
   audio.play('menu_click', 0.5, 1);
   if (G.state === 'title') { G.run.score = 0; load_level(0); sync_diff_ui(); }
+}
+function sync_sin_ui() {
+  const box = $('sin-row'); if (!box) return;
+  if (!box.children.length) for (const id in SINS) { const b = document.createElement('button'); b.className = 'sin-btn'; b.dataset.sin = id; b.title = SINS[id].text; b.innerHTML = SINS[id].name + '<small>+' + Math.round(SINS[id].pay * 100) + '%</small>'; b.addEventListener('mouseenter', () => { $('sin-desc').textContent = SINS[id].text; }); b.addEventListener('click', () => { ensure_audio(); RISK.toggle_sin(id); G.diff = RISK.make_diff(DIFFS[G.diffKey]); audio.play('menu_click', 0.6, G.sins.includes(id) ? 0.7 : 1.1); sync_diff_ui(); $('sin-desc').textContent = SINS[id].text; }); box.appendChild(b); }
+  for (const b of box.children) b.classList.toggle('active', G.sins.includes(b.dataset.sin));
+  $('sin-pick').classList.toggle('hidden', G.modePick === 'daily');
+  $('sin-desc').textContent = G.sins.length ? G.sins.map((s) => SINS[s].name).join(' · ') + ' — score +' + Math.round(RISK.pay() * 100) + '%' : 'Optional. Each one makes the descent crueler and pays in score.';
 }
 function sync_diff_ui() {
   const d = G.diff;
@@ -4075,9 +4288,10 @@ function sync_diff_ui() {
     const locked = k === 'nightmare' && !nightmare_unlocked();
     b.classList.toggle('active', k === G.diffKey);
     b.classList.toggle('locked', locked);
-    b.textContent = locked ? k.toUpperCase() + ' (LOCKED)' : k.toUpperCase();
+    b.textContent = DIFFS[k].label + (locked ? ' (LOCKED)' : '');
   });
-  if (dom.diffDesc) dom.diffDesc.innerHTML = '<b>' + d.label + ':</b> ' + d.desc + ' &nbsp;·&nbsp; score ×' + d.score.toFixed(1);
+  if (dom.diffDesc) dom.diffDesc.innerHTML = '<b>' + d.label + ':</b> ' + d.desc + ' &nbsp;·&nbsp; score ×' + d.score.toFixed(2).replace(/0$/, '');
+  sync_sin_ui();
   if (dom.diffBest) {
     const b = load_bests()[G.diffKey];
     dom.diffBest.textContent = b ? 'BEST ON ' + d.label + ': ' + String(b.score).padStart(6, '0') + '  ·  RANK ' + b.rank : 'NO RUN RECORDED ON ' + d.label;
@@ -4243,7 +4457,7 @@ function begin_wave(n, banner = true) {
     picked.push(p);
     if (picked.length > 6) picked.shift();
     if (ENEMY_DEFS[s.type].boss && !kept) { // the first boss of an Ascendant wave is a named keeper, at half the health of a gate fight
-      kept = true; const plan = BOSS.plan(Math.min(5, n / 5 | 0)); BOSS.raise({ ...plan, type: ['tyrant', 'warden', 'seraph'][(n / 5 | 0) % 3] }, p.x, p.z, 0.5 * hpMul, { dmgMul, wave: n, intro: 1.4 });
+      kept = true; const plan = BOSS.plan(Math.min(5, n / 5 | 0)); BOSS.raise({ ...plan, type: ['tyrant', 'warden', 'matron', 'judge', 'seraph'][((n / 5 | 0) - 1) % 5] }, p.x, p.z, 0.5 * hpMul, { dmgMul, wave: n, intro: 1.4 });
       say(plan.name + ' WALKS', 'warn', 4000); continue;
     }
     const volatile = s.type === 'imp' && R() < (n >= 3 ? 0.2 : 0.12);
@@ -4277,6 +4491,9 @@ function endless_wave_cleared() {
   if (n === 2 && !G.weapons.owned.scattergun) drop_near_player('scattergun');
   if (n === 3 && !G.weapons.owned.bouncer) drop_near_player('bouncer');
   if (n === 8 && !G.weapons.owned.railgun) drop_near_player('railgun');
+  if (n === 5 && !G.weapons.owned.pyre) drop_near_player('pyre');
+  if (n === 7 && !G.weapons.owned.sawmill) drop_near_player('sawmill');
+  if (n % 2 === 0) drop_near_player(AMMO_CRATE[G.weapons.primary]);
   if (n === 4 && !G.weapons.owned.vulcan) drop_near_player('vulcan');
   if (n === 6 && !G.weapons.owned.nova) drop_near_player('nova');
   if (E.ascendant) { E.awaiting = false; offer_pact(); return; }
@@ -4299,18 +4516,21 @@ function update_endless(dt) {
 // ---- pacts
 function offer_pact() {
   const pool = PACTS.filter((p) => !G.pacts.includes(p.id));
-  const picks = [];
+  const picks = []; dom.pactTitle.textContent = 'CLAIM A PACT'; dom.pactSub.textContent = 'Take one. It stacks for the rest of the run.'; G.cardPick = null;
   while (picks.length < 3 && pool.length) picks.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
   if (!picks.length) { const E = G.endless; if (E) { E.awaiting = true; E.breather = ENDLESS.waveDelay; } return; }
-  G.pactOffer = picks;
-  G.state = 'pact';
   dom.pactKicker.textContent = G.endless ? 'ASCENDANT WAVE BROKEN' : 'GATEKEEPER SLAIN';
+  show_cards(picks);
+}
+function show_cards(picks) {
+  G.pactOffer = picks; G.padSel = 0;
+  G.state = 'pact';
   clear_input();
   if (document.pointerLockElement) document.exitPointerLock();
   audio.set_intensity(0.35);
   dom.pactCards.innerHTML = picks.map((p, i) =>
     '<button class="pact-card" data-i="' + i + '"><span class="pc-key">' + (i + 1) + '</span><span class="pc-name">' + p.name + '</span><span class="pc-text">' + p.text + '</span>' +
-    (p.risk ? '<span class="pc-risk">RISK ATTACHED</span>' : '<span class="pc-risk" style="color:#9df0b4">CLEAN BOON</span>') + '</button>'
+    (p.risk ? '<span class="pc-risk">' + (p.tag || 'RISK ATTACHED') + '</span>' : '<span class="pc-risk" style="color:#9df0b4">' + (p.tag || 'CLEAN BOON') + '</span>') + '</button>'
   ).join('');
   dom.pactCards.querySelectorAll('.pact-card').forEach((el) => el.addEventListener('click', () => choose_pact(+el.dataset.i)));
   dom.hud.classList.add('hidden');
@@ -4323,6 +4543,7 @@ function choose_pact(i) {
   const p = G.pactOffer && G.pactOffer[i];
   if (!p) return;
   ensure_audio();
+  if (G.cardPick) { const f = G.cardPick; G.cardPick = null; G.pactOffer = null; audio.play('menu_click', 0.9, 0.8); f(p); return; }
   G.pacts.push(p.id);
   G.pactOffer = null;
   audio.play('overcharge', 0.85, 0.9);
@@ -4412,7 +4633,7 @@ function start_run() {
   G.pacts = []; G.pactOffer = null; G.endless = null; G.daily = null; G.runRecorded = false; G.lastRun = null;
   G.swUsed = false; G.leechBudget = 0;
   G.diffKey = mode === 'daily' ? 'slayer' : (DIFFS[G.diffKey] ? G.diffKey : 'slayer');
-  G.diff = DIFFS[G.diffKey] || DIFFS.slayer;
+  G.diff = RISK.make_diff(DIFFS[G.diffKey] || DIFFS.slayer); G.wager = null; G.remnant = null; G.deathNote = null;
   G.rng = null; G.seed = 0;
   if (mode === 'daily') {
     G.seed = G.dailySeed || date_seed();
@@ -4429,9 +4650,9 @@ function start_run() {
     : ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0);
   G.maps = {};
   const P = G.player; P.hp = PLAYER.maxHp; P.armor = 0; P.graceT = 2.0; P.dashCharge = PLAYER.dashCharges; P.dashRecharge = 0;
-  G.weapons = { owned: { ripper: true, scattergun: false, vulcan: false, railgun: false, thumper: true, nova: false, bouncer: false }, mods: {}, primary: 'ripper', secondary: 'thumper' };
+  G.weapons = { owned: { ripper: true, scattergun: false, vulcan: false, railgun: false, pyre: false, thumper: true, nova: false, bouncer: false, sawmill: false }, mods: {}, primary: 'ripper', secondary: 'thumper' };
   G.checkpoint = null; G.pactNext = null;
-  G.ammo = { ripper: 90, vulcan: 0, shells: 0, rockets: 8, cells: 0, slugs: 0 };
+  G.ammo = { ripper: 90, vulcan: 0, shells: 0, rockets: 8, cells: 0, slugs: 0, fuel: 0, saws: 0 };
   G.state = 'playing';
   clear_feed(); show_only(null); dom.hud.classList.remove('hidden');
   dom.hurt.classList.remove('on'); dom.lavaflash.classList.remove('on'); dom.fade.classList.remove('on');
@@ -4502,7 +4723,7 @@ function restart_level_flow(msg, banner = true) {
 function retry_at_gate() {
   const c = G.checkpoint;
   G.snapshot && restart_level_flow('BACK AT THE GATE — IT IS STILL IN THERE', false);
-  G.checkpoint = c;
+  G.checkpoint = c; c.tries = (c.tries || 0) + 1;
   for (const e of G.enemies) { entityGroup.remove(e.sprite, e.shadow); if (e.glow) entityGroup.remove(e.glow); if (e.emberGlow) entityGroup.remove(e.emberGlow); }
   G.enemies = []; for (const v of G.vents) if (v.alive) { v.alive = false; remove_prop_visuals(v); }
   const P = G.player, S = G.sector;
@@ -4520,7 +4741,7 @@ function die() {
   // a Daily Descent banks the moment it ends — one score per day, no defy, no retry of the same seed
   if (G.endless && G.mode === 'daily') record_run();
   G.state = 'dying'; G.deathT = 0.95; G.deathK = 0;
-  G.run.deaths++;
+  G.run.deaths++; RISK.on_die(); CODEX.store();
   G.chain = 0; G.chainT = 0; G.chainTier = 0; G.overcharge = 0; G.hitstop = 0; G.slowmo = 0; G.ripCd = 0;
   clear_input();
   set_weapon_canvas(false);
@@ -4531,7 +4752,8 @@ function die() {
 
 function show_dead() {
   G.state = 'dead'; G.deathK = 1;
-  if (dom.deadSub) dom.deadSub.textContent = pick(DEATH_LINES);
+  if (dom.deadSub) dom.deadSub.textContent = RISK.taunt();
+  const dn = $('dead-note'); if (dn) dn.textContent = RISK.death_line();
   const E = G.endless;
   const show = (el, on) => { if (el) el.classList.toggle('hidden', !on); };
   if (E) {
@@ -4573,7 +4795,7 @@ function show_dead() {
     if (dom.deadKicker) dom.deadKicker.textContent = 'VITALS FLATLINE';
     show(dom.deadRank, false); show(dom.deadStats, false); show(dom.btnDefy, false); show(dom.btnCopy, false);
     if (dom.deadInfo) dom.deadInfo.textContent = G.keeper ? G.keeper.title + ' HAS ' + Math.max(1, Math.round(G.keeper.hp / G.keeper.maxHp * 100)) + '% LEFT' : '';
-    if (dom.btnRetry) dom.btnRetry.textContent = G.checkpoint ? 'BACK TO THE GATEKEEPER' : 'RETRY SECTOR';
+    if (dom.btnRetry) dom.btnRetry.textContent = G.diff.oneLife ? 'THE SOUL IS SPENT — NEW RUN' : G.checkpoint ? 'BACK TO THE GATEKEEPER' : 'RETRY SECTOR';
   }
   show_only('dead'); dom.hud.classList.add('hidden');
   dom.lockhint.classList.add('hidden');
@@ -4585,6 +4807,7 @@ function finish_level() {
   G.state = 'clearing';
   clear_input();
   set_weapon_canvas(false);
+  RISK.on_clear(); CODEX.store();
   audio.play('level_clear', 0.95, 1); audio.set_intensity(0);
   if (document.pointerLockElement) document.exitPointerLock();
   update_lock_hint();
@@ -4617,7 +4840,7 @@ function show_clear() {
     ['DEMONS SLAIN', G.lv.kills + '/' + G.lv.total],
     ['CLEAR TIME', fmt_time(G.lv.time)],
     ['ACCURACY', acc + '%'],
-    ['DAMAGE TAKEN', Math.round(G.lv.damage)],
+    G.lv.greed ? ['GREED PAID', '+' + G.lv.greed, '#7fffe0'] : ['DAMAGE TAKEN', Math.round(G.lv.damage)],
   ]);
   const cb = dom.clearRank;
   if (cb) { cb.textContent = rank; cb.className = 'rank-badge r-' + rank.toLowerCase(); cb.innerHTML = rank + '<small>' + G.diff.label + ' · ' + Math.round(ratio * 100) + '% OF PAR</small>'; }
@@ -4636,6 +4859,11 @@ function next_level() {
   ensure_audio();
   // every keeper you put down is owed a pact
   if (G.pactFor !== ni + ':' + G.runSeed && PACTS.some((p) => !G.pacts.includes(p.id))) { G.pactFor = ni + ':' + G.runSeed; G.pactNext = () => { G.state = 'clear'; next_level(); }; offer_pact(); return; }
+  // then the house offers a wager on the sector ahead
+  if (G.wagerFor !== ni + ':' + G.runSeed) {
+    G.wagerFor = ni + ':' + G.runSeed; dom.pactKicker.textContent = 'BEFORE YOU DESCEND'; dom.pactTitle.textContent = 'A WAGER?'; dom.pactSub.textContent = 'Put your score on the table. Dying loses it too.';
+    G.cardPick = (c) => { if (c.wager) RISK.take_wager(c.wager); G.state = 'clear'; next_level(); }; show_cards(RISK.wager_cards(ni)); return;
+  }
   // the gate patches you up: limping through on 1 HP must not decide the next sector
   G.player.hp = Math.max(ENTRY.hp, G.player.hp);
   G.state = 'playing';
@@ -4648,6 +4876,7 @@ function next_level() {
   audio.set_intensity(1); audio.set_track(G.level.music);
   show_banner(G.level.code, G.level.name, G.omen ? G.omen.name + ' — ' + G.omen.text : (G.level.theme && G.level.theme.name) || G.level.intro);
   say(G.level.code + ' — ' + G.level.name + (G.level.theme && G.level.theme.name ? ' — ' + G.level.theme.name : ''), '', 4200);
+  if (G.wager) say('WAGER ON THE TABLE: ' + G.wager.w.name + ' — ' + G.wager.stake + ' SCORE', 'warn', 6000);
   if (G.omen) say('OMEN: ' + G.omen.name + '. ' + G.omen.text, 'warn', 6500); else say(G.level.intro, '', 5200);
   lastTs = 0; request_lock(); update_lock_hint();
 }
@@ -4744,7 +4973,7 @@ function update(dt) {
   G.time += dt;
   if (G.state === 'title') {
     update_title(dt);
-    if (G.world) G.world.update(dt, G.time);
+    if (G.world) { G.world.beat = audio.pulse(); G.world.update(dt, G.time); }
     return;
   }
   if (G.state === 'playing') {
@@ -4765,6 +4994,7 @@ function update(dt) {
       G.vampBudget = Math.min(3, (G.vampBudget ?? 3) + dt * 3);
       if (G.state === 'playing') update_waves(dt);
       if (G.state === 'playing') BOSS.tick(dt);
+      if (G.state === 'playing') RISK.update(dt);
       if (G.state === 'playing') update_pads(dt);
       if (G.state === 'playing') update_exit(dt);
       for (const e of G.enemies) update_enemy_visual(e, dt);
@@ -4781,8 +5011,8 @@ function update(dt) {
     for (const e of G.enemies) if (!e.alive) update_enemy_visual(e, dt);
   }
 
-  if (G.state !== 'dead') { update_explosions(dt); beams.update(dt); particles.update(dt); }
-  if (G.world) G.world.update(dt, G.time);
+  if (G.state !== 'dead') { update_explosions(dt); beams.update(dt); particles.update(dt); ribs.update(dt, camera.position); }
+  if (G.world) { G.world.beat = audio.pulse(); G.world.update(dt, G.time); }
   update_hit_marker(dt);
   if (G.state === 'playing' || G.state === 'paused' || G.state === 'dying') update_hud();
 }
@@ -4819,6 +5049,7 @@ function press_action(code) {
   else if (bind_is('w1', code)) select_primary('ripper');
   else if (bind_is('w2', code)) select_primary('scattergun');
   else if (bind_is('w3', code)) select_primary('vulcan');
+  else if (bind_is('w5', code)) select_primary('pyre');
   else if (bind_is('w4', code)) select_primary('railgun');
   else if (bind_is('cycle', code)) cycle_secondary(1);
   else if (bind_is('swap', code)) take_gun();
@@ -4900,6 +5131,10 @@ window.addEventListener('keydown', (e) => {
     else if (code === 'Digit3' || code === 'Numpad3') choose_pact(2);
     return;
   }
+  if (bind_is('codex', code) && !e.repeat) {
+    if (G.state === 'playing') { pause_game(); CODEX.open(); } else if (G.state === 'title' || G.state === 'paused' || G.state === 'dead') CODEX.open();
+    return;
+  }
   if (bind_is('mute', code)) {
     if (!e.repeat) {
       G.muted = !G.muted;
@@ -4948,10 +5183,6 @@ function sync_settings_ui() {
   for (const id of ['out-shake', 'out-shake-2']) { const el = $(id); if (el) el.textContent = Math.round(s.shake * 100) + '%'; }
   for (const id of ['set-fov', 'set-fov-2']) { const el = $(id); if (el) el.value = s.fov; }
   for (const id of ['out-fov', 'out-fov-2']) { const el = $(id); if (el) el.textContent = Math.round(s.fov); }
-  const ps = $('set-pad-sens'); if (ps) ps.value = s.padSens;
-  const psOut = $('out-pad-sens'); if (psOut) psOut.textContent = Number(s.padSens).toFixed(2);
-  const dz = $('set-dead'); if (dz) dz.value = s.dead;
-  const dzOut = $('out-dead'); if (dzOut) dzOut.textContent = Number(s.dead).toFixed(2);
   const inv = $('set-invert'); if (inv) inv.checked = !!s.invert;
   for (const k of ['nums', 'glow']) for (const id of ['set-' + k, 'set-' + k + '-2']) { const el = $(id); if (el) el.checked = !!s[k]; }
 }
@@ -4965,8 +5196,6 @@ function apply_setting(kind, value) {
   }
   if (Number.isNaN(v)) return;
   if (kind === 'sens') G.settings.sens = v;
-  else if (kind === 'padSens') G.settings.padSens = clamp(v, 0.4, 2.5);
-  else if (kind === 'dead') G.settings.dead = clamp(v, 0.05, 0.35);
   else if (kind === 'shake') G.settings.shake = clamp(v, 0, 1.5);
   else if (kind === 'fov') G.settings.fov = clamp(v, 65, 110);
   else if (kind === 'nums' || kind === 'glow') G.settings[kind] = v ? 1 : 0;
@@ -4975,7 +5204,7 @@ function apply_setting(kind, value) {
   try { localStorage.setItem('hellgate_' + kind, String(v)); } catch (e) { /* private mode etc */ }
   sync_settings_ui();
 }
-for (const [kind, ids] of [['sens', ['set-sens', 'set-sens-2']], ['music', ['set-music', 'set-music-2']], ['sfx', ['set-sfx', 'set-sfx-2']], ['padSens', ['set-pad-sens']], ['dead', ['set-dead']], ['shake', ['set-shake', 'set-shake-2']], ['fov', ['set-fov', 'set-fov-2']]]) {
+for (const [kind, ids] of [['sens', ['set-sens', 'set-sens-2']], ['music', ['set-music', 'set-music-2']], ['sfx', ['set-sfx', 'set-sfx-2']], ['shake', ['set-shake', 'set-shake-2']], ['fov', ['set-fov', 'set-fov-2']]]) {
   for (const id of ids) {
     const el = $(id);
     if (el) el.addEventListener('input', () => apply_setting(kind, el.value));
@@ -4987,14 +5216,13 @@ for (const [kind, ids] of [['sens', ['set-sens', 'set-sens-2']], ['music', ['set
   for (const k of ['nums', 'glow']) for (const id of ['set-' + k, 'set-' + k + '-2']) { const el = $(id); if (el) el.addEventListener('change', () => apply_setting(k, el.checked ? 1 : 0)); }
 }
 try {
-  for (const kind of ['sens', 'music', 'sfx', 'padSens', 'dead', 'shake', 'fov', 'nums', 'glow']) {
+  for (const kind of ['sens', 'music', 'sfx', 'shake', 'fov', 'nums', 'glow']) {
     const raw = localStorage.getItem('hellgate_' + kind);
     if (raw !== null && !Number.isNaN(parseFloat(raw))) G.settings[kind] = parseFloat(raw);
   }
   G.settings.invert = localStorage.getItem('hellgate_invert') === '1' ? 1 : 0;
 } catch (e) { /* ignore */ }
 G.settings.sens = clamp(G.settings.sens, 0.3, 2.5);
-G.settings.padSens = clamp(G.settings.padSens, 0.4, 2.5);
 G.settings.dead = clamp(G.settings.dead, 0.05, 0.35);
 G.settings.shake = clamp(G.settings.shake, 0, 1.5);
 G.settings.fov = clamp(G.settings.fov, 65, 110);
@@ -5017,10 +5245,13 @@ function retry_flow() {
     ensure_audio();
     record_run();
     start_run();
-  } else if (G.checkpoint && G.checkpoint.index === G.levelIndex) retry_at_gate();
+  } else if (G.diff.oneLife) start_run();
+  else if (G.checkpoint && G.checkpoint.index === G.levelIndex) retry_at_gate();
   else restart_level_flow('BACK ON YOUR FEET — ' + G.lv.total + ' HOSTILES AHEAD', false);
 }
 on_button('btn-start', () => start_run(), true);
+for (const id of ['btn-codex', 'btn-codex-2', 'btn-codex-3']) on_button(id, () => CODEX.open());
+for (const id of ['btn-pad', 'btn-pad-2']) on_button(id, () => PAD.open());
 on_button('btn-hall', () => { render_hall(); dom.hallPanel.classList.toggle('hidden'); });
 on_button('btn-hall-wipe', () => { save_hall({}); render_hall(); });
 on_button('btn-defy', () => defy_gate(), true);
@@ -5028,7 +5259,7 @@ on_button('btn-copy', () => copy_result());
 on_button('btn-controls', () => $('menu-controls').classList.toggle('hidden'));
 on_button('btn-resume', () => resume_game(), true);
 on_button('btn-restart', () => {
-  if (G.endless) retry_flow();
+  if (G.endless || G.diff.oneLife) retry_flow();
   else G.checkpoint = null, restart_level_flow('SECTOR RESTARTED — ' + G.lv.total + ' HOSTILES AHEAD');
 });
 on_button('btn-pause-settings', () => $('pause-settings').classList.toggle('hidden'));
@@ -5040,72 +5271,7 @@ on_button('btn-again', () => start_run(), true);
 on_button('btn-victory-title', () => enter_title());
 
 // ------------------------------------------------------------------ gamepad (polled every frame)
-function poll_gamepad(rdt) {
-  const pad = G.pad;
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  let gp = null;
-  for (const p of pads) if (p && p.connected && p.buttons && p.buttons.length >= 10) { gp = p; break; }
-  if (!gp) { pad.active = false; pad.fire = false; pad.sec = false; pad.mx = 0; pad.my = 0; return; }
-  pad.active = true;
-  const prev = pad.prev;
-  const old = Object.assign({}, prev);
-  const btn = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.4));
-  const edge = (i) => btn(i) && !old[i];
-  // radial deadzone per stick so diagonals don't stick or snap; rescales the remaining travel
-  const DZ = G.settings.dead || 0.18;
-  const stick = (x, y) => {
-    const m = Math.hypot(x, y);
-    if (m < DZ) return [0, 0];
-    const k = Math.min(1, (m - DZ) / (1 - DZ)) / m;
-    return [x * k, y * k];
-  };
-  const [lx, ly] = stick(gp.axes[0] || 0, gp.axes[1] || 0);
-  const [rx, ry] = stick(gp.axes[2] || 0, gp.axes[3] || 0);
-  const ax = [lx, ly, rx, ry];
-  for (let i = 0; i < gp.buttons.length; i++) prev[i] = btn(i);
-  pad.fire = btn(7);
-  pad.sec = btn(6);
-  if (G.state === 'title') {
-    if (edge(9) || edge(0)) { ensure_audio(); start_run(); }
-    return;
-  }
-  if (G.state === 'dead') {
-    if (edge(0) || edge(9)) retry_flow();
-    return;
-  }
-  if (G.state === 'victory') {
-    if (edge(0) || edge(9)) start_run();
-    return;
-  }
-  if (G.state === 'clear') {
-    if (edge(0) || edge(9)) next_level();
-    return;
-  }
-  if (G.state === 'pact') {
-    if (edge(0)) choose_pact(0);
-    else if (edge(2)) choose_pact(1);
-    else if (edge(3)) choose_pact(2);
-    return;
-  }
-  if (G.state === 'paused') {
-    if (edge(9)) resume_game();
-    return;
-  }
-  if (G.state !== 'playing') return;
-  if (edge(9)) { pause_game(); return; }
-  const P = G.player;
-  const ls = 2.4 * G.settings.sens * (G.settings.padSens || 1) * rdt;
-  P.yaw -= ax[2] * ls * 1.15;
-  P.pitch = clamp(P.pitch - ax[3] * ls * 0.85 * (G.settings.invert ? -1 : 1), -1.28, 1.28);
-  pad.mx = ax[0]; pad.my = -ax[1]; // analog; read by move_input alongside the keyboard
-  if (edge(0)) do_dash();
-  if (edge(2)) try_rip();
-  if (edge(3)) do_jump();
-  if (edge(12)) take_gun();
-  if (edge(4)) cycle_primary(-1);
-  if (edge(5)) cycle_primary(1);
-  if (edge(1)) cycle_secondary(1);
-}
+function poll_gamepad(rdt) { PAD.poll(rdt); }
 function cycle_primary(dir) {
   const owned = PRIMARY_ORDER.filter((id) => G.weapons.owned[id]);
   if (owned.length < 2) return;
@@ -5185,9 +5351,22 @@ function update_perf(js) {
   perf.n = 0; perf.t = now; perf.worst = 0; perf.js = 0;
 }
 
-const BOSS = create_bosses({
+const BOSS = create_bosses({ AMMO_CRATE, ribs, arc, gun_of, dist_to_player,
   G, vfx, particles, beams, audio, textures, fxGroup, dom, PLAYER, spawn_enemy, spawn_fireball, spawn_shockwave, spawn_explosion, spawn_summon, damage_player, kill_enemy, enemy_standable,
   begin_leap, update_leap, update_enemy_ground, set_enemy_frame, sfx_at, boss_roar, say, popup_world, toss_near, clear_shots, gate_open,
+});
+
+const RISK = create_risk({ G, vfx, ribs, audio, textures, group: entityGroup, popup_screen, popup_world, say, drop_gun, spawn_enemy, alert_enemy, enemy_standable, damage_player, bind_label, AMMO_CAP, hud: () => update_hud(true), sealed: () => BOSS.sealed, hurt_flash: () => { G.hurtT = 0.4; dom.hurt.classList.add('on'); } });
+
+const BREED_TEXT = {
+  marksman: 'Keeps his distance and takes his time. When the blue one stands still, dash.', scrapper: 'Runs at you firing from the hip.', triad: 'Throws three at once, fanned. Stand between them.', mortar: 'Lobs acid over cover. It leaves a pool.',
+  leaper: 'Jumps the whole room and lands on you with a shockwave.', cinder: 'Already burning. Explodes when it dies, so let it die near its friends.', tempest: 'Fires a ring in every direction.',
+};
+const CODEX = create_codex({ G, WEAPONS, ENEMY_DEFS, BREEDS, BREED_TEXT, OMENS, PACTS, BOSS, AMMO_CAP, enemyArt, weaponArt, pickupArt, riskArt: RISK.art, audio, bind_label, ensure_audio });
+const PAD = create_pad({
+  G, audio, codex: CODEX, sync_labels: () => sync_bind_ui(), pause: pause_game, resume: resume_game, choose: choose_pact, kick: () => gun_of(G.viewId).kick || 0.01,
+  confirm: () => { ensure_audio(); if (G.state === 'title' || G.state === 'victory') start_run(); else if (G.state === 'dead') retry_flow(); else if (G.state === 'clear') next_level(); },
+  act: { dash: do_dash, rip: try_rip, jump: do_jump, swap: take_gun, next: cycle_primary, cycle: () => cycle_secondary(1) },
 });
 
 // ------------------------------------------------------------------ debug hook (handy for tests & tinkering)
@@ -5208,7 +5387,7 @@ window.__game = {
   get pointerLocked() { return pointerLocked; },
   get weaponCanvas() { return weaponCanvas; },
   step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) update(dt); if (G.state === 'playing') draw_weapon(); },
-  render() { draw_scene(); }, BOSS, OMENS, BREEDS, gun_of, roll_mod, claim_gun, drop_gun, take_gun, gate_open, retry_at_gate, post, holes, update_dmg_numbers, sync_objective, next_pact: () => choose_pact(0),
+  render() { draw_scene(); }, BOSS, RISK, CODEX, PAD, SINS, OMENS, BREEDS, gun_of, roll_mod, claim_gun, drop_gun, take_gun, gate_open, retry_at_gate, post, holes, update_dmg_numbers, sync_objective, next_pact: () => choose_pact(0),
   get overlay() { return { menu: !dom.menu.classList.contains('hidden'), pause: !dom.pause.classList.contains('hidden'), clear: !dom.clear.classList.contains('hidden'), dead: !dom.dead.classList.contains('hidden'), victory: !dom.victory.classList.contains('hidden'), hud: !dom.hud.classList.contains('hidden'), lockHint: !dom.lockhint.classList.contains('hidden') }; },
 };
 

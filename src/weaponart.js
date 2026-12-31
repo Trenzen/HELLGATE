@@ -340,8 +340,46 @@ function art_bouncer() {
   return { canvas: c, muzzle: [120, 42], flash: 'thump' };
 }
 
+// ------------------------------------------------------------------ PYRE: a furnace with a beast's mouth for a nozzle
+function art_pyre() {
+  const c = make_canvas(240, 150), g = c.getContext('2d');
+  // twin fuel bottles
+  for (const [x, k] of [[70, 1], [150, -1]]) { poly(g, [[x, 150], [x + 24, 150], [x + 24, 92], [x + 18, 84], [x + 6, 84], [x, 92]], grad(g, x, 0, x + 24, 0, [[0, '#4a120a'], [0.35, '#b8361a'], [0.6, '#7a2010'], [1, '#2a0a06']]), OL, 2); r(g, x + 2, 104, 20, 5, '#e0a030'); r(g, x + 2, 126, 20, 5, '#e0a030'); r(g, x + 9, 78, 6, 7, '#8d99a5'); }
+  // body: riveted boiler with a hot window
+  poly(g, [[90, 150], [150, 150], [144, 78], [96, 78]], grad(g, 90, 0, 150, 0, [[0, '#1c1a1a'], [0.3, '#5a4a40'], [0.6, '#372c28'], [1, '#141010']]), OL, 2);
+  ell(g, 120, 118, 17, 14, OL); ell(g, 120, 118, 14, 11, '#ff5a14'); ell(g, 120, 120, 10, 7, '#ffb030'); ell(g, 120, 122, 5, 3, '#fff2b0'); for (const x of [111, 119, 127]) r(g, x, 106, 2, 24, OL);
+  for (const y of [84, 98, 138]) { r(g, 95, y, 50, 3, '#0d0a0a'); for (let i = 0; i < 5; i++) r(g, 98 + i * 10, y, 2, 2, '#a08a78'); }
+  // the skull nozzle, jaws open upward
+  poly(g, [[98, 82], [142, 82], [150, 48], [138, 26], [102, 26], [90, 48]], '#d8c49a', OL, 2.5);
+  poly(g, [[126, 80], [140, 80], [147, 48], [137, 30], [128, 30]], '#a48c62', null);
+  poly(g, [[98, 60], [112, 66], [110, 74], [99, 70]], '#160806', OL, 1); poly(g, [[142, 60], [128, 66], [130, 74], [141, 70]], '#160806', OL, 1); r(g, 102, 65, 6, 4, '#ff7a1e'); r(g, 132, 65, 6, 4, '#ff7a1e');
+  ell(g, 120, 34, 22, 13, OL); ell(g, 120, 35, 19, 10, '#3a0e06'); ell(g, 120, 37, 13, 6, '#ff6a18'); ell(g, 120, 38, 7, 3, '#ffd060');
+  for (let i = 0; i < 6; i++) { const x = 102 + i * 7; poly(g, [[x - 3, 30], [x, 16 + Math.abs(i - 2.5) * 2], [x + 3, 30]], '#fff0cc', OL, 1.5); }
+  for (const s of [-1, 1]) poly(g, [[120 + s * 28, 48], [120 + s * 48, 30], [120 + s * 44, 12], [120 + s * 38, 30], [120 + s * 26, 38]], '#b8a076', OL, 2); // horns
+  glove(g, 78, 134, 1, 1.0); glove(g, 172, 140, -1, 0.95);
+  return { canvas: c, muzzle: [120, 24], flash: 'flame' };
+}
+
+// ------------------------------------------------------------------ SAWMILL: a sprung fork that holds a circular saw (the blade itself is drawn live)
+function art_sawmill() {
+  const c = make_canvas(240, 150), g = c.getContext('2d');
+  poly(g, [[88, 150], [152, 150], [146, 86], [94, 86]], grad(g, 88, 0, 152, 0, [[0, '#4a2a16'], [0.3, '#8a5632'], [0.65, '#5d3822'], [1, '#2a170d']]), OL, 2);
+  for (let i = 0; i < 4; i++) r(g, 100 + i * 12, 100, 2, 50, 'rgba(30,14,8,0.5)');
+  poly(g, [[106, 150], [134, 150], [131, 96], [109, 96]], '#39434c', OL, 2); r(g, 111, 106, 18, 2, '#93a4b4'); r(g, 114, 118, 12, 10, '#b01e14'); r(g, 116, 120, 8, 2, '#ff7a50');
+  // fork arms
+  for (const s of [-1, 1]) { poly(g, [[120 + s * 14, 92], [120 + s * 32, 84], [120 + s * 38, 40], [120 + s * 34, 12], [120 + s * 28, 14], [120 + s * 30, 42], [120 + s * 22, 74], [120 + s * 10, 82]], grad(g, 82, 0, 158, 0, [[0, '#2a3138'], [0.4, '#8d9ba8'], [0.6, '#4e5a66'], [1, '#1a2026']]), OL, 2); for (const y of [34, 56]) ell(g, 120 + s * 34, y, 2.5, 2.5, '#0c0f12'); poly(g, [[120 + s * 34, 14], [120 + s * 26, 2], [120 + s * 28, 16]], '#d8dfe6', OL, 1.5); }
+  ell(g, 120, 86, 24, 9, OL); ell(g, 120, 84, 22, 7.5, '#4e5a66'); r(g, 104, 80, 32, 2, '#a5b3bf');
+  // coil springs and dried blood
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) ell(g, 120 + s * 20, 104 + i * 7, 6, 2.6, i % 2 ? '#93a4b4' : '#2a3138');
+  for (const [x, y, w] of [[92, 60, 5], [150, 48, 4], [100, 92, 9], [138, 98, 6]]) { r(g, x, y, w, 3, '#7a1410'); r(g, x + 1, y + 3, 2, 6, '#5a0e0a'); }
+  glove(g, 78, 128, 1, 1.0); glove(g, 172, 140, -1, 0.92);
+  return { canvas: c, muzzle: [120, 40], flash: 'saw' };
+}
+
 export function build_weapon_art() {
   return {
+    pyre: art_pyre(),
+    sawmill: art_sawmill(),
     railgun: art_railgun(),
     bouncer: art_bouncer(),
     ripper: art_ripper(),
@@ -360,4 +398,6 @@ export const FLASH_COLORS = {
   thump: ['#fff6da', '#ffc04a', '#ff6a1c'],
   nova: ['#ffffff', '#9ef2ff', '#3b9cff'],
   rail: ['#ffffff', '#b8ffc8', '#3bff7a'],
+  flame: ['#fff2b0', '#ffa030', '#ff4a10'],
+  saw: ['#ffffff', '#ffe0a0', '#ff9a30'],
 };

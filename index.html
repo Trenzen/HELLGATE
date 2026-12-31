@@ -9,7 +9,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=e8bc6ed087">
+<link rel="stylesheet" href="./styles.css?v=04925e974f">
 </head>
 <body>
 <div id="app">
@@ -24,6 +24,7 @@
 
   <div id="hud" class="hidden">
     <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><b></b></div>
+    <div id="gunbar"><i></i></div>
     <div class="hurtdir"></div><div class="hurtdir"></div><div class="hurtdir"></div>
     <div id="popups"></div>
     <div id="chain" class="hidden">
@@ -45,7 +46,9 @@
     <div id="objective" class="hidden"></div>
     <div id="waypoint" class="hidden"><i></i><span id="way-text"></span></div>
     <div id="descend"><i></i><span>HOLD TO DESCEND</span></div>
+    <div id="risk"></div>
     <div id="gunlabel" class="hidden"></div>
+    <div id="altarlabel" class="hidden"></div>
     <div id="bossintro"><div class="bi-card"><div id="bi-name"></div><div id="bi-sub"></div></div></div>
     <div id="feed"></div>
     <div id="banner"><div id="banner-code"></div><div id="banner-name"></div><div id="banner-sub"></div></div>
@@ -66,7 +69,7 @@
       </div>
       <div class="sb-cell sb-mid">
         <div class="wrow">
-          <div class="wrow-label">PRIMARY <span class="keys"><kbd data-key="w1">1</kbd><kbd data-key="w2">2</kbd><kbd data-key="w3">3</kbd><kbd data-key="w4">4</kbd></span> <span class="fire" data-key="fire">LMB</span></div>
+          <div class="wrow-label">PRIMARY <span class="keys"><kbd data-key="w1">1</kbd><kbd data-key="w2">2</kbd><kbd data-key="w3">3</kbd><kbd data-key="w4">4</kbd><kbd data-key="w5">5</kbd></span> <span class="fire" data-key="fire">LMB</span></div>
           <div class="wslots" id="primary-slots"></div>
         </div>
         <div class="wrow">
@@ -91,9 +94,7 @@
       <div class="kicker">A FAST-PACED RETRO FPS</div>
       <h1 class="logo">HELL<span>GATE</span></h1>
       <div class="tagline">RIP &nbsp;•&nbsp; CLEANSE &nbsp;•&nbsp; SURVIVE</div>
-      <p class="blurb">Seven sectors. One gate that eats souls — and everything behind it wants you dead.<br>
-      Feed the gate, kill its keeper, take its guns. RIP the wounded to heal, chain kills to go <b>OVERCHARGE</b>.<br>
-      Stall, and Hell Pressure sends more. Or skip the map and let <b>ENDLESS</b> bury you.</p>
+      <p class="blurb">Feed the gate, kill its keeper, take its guns. RIP the wounded to heal, chain kills to go <b>OVERCHARGE</b>. Stand still and Hell comes to you.</p>
       <div id="mode-pick">
         <div class="diff-label">CHOOSE YOUR MODE</div>
         <div class="mode-row">
@@ -108,16 +109,25 @@
         <div class="diff-row">
           <button class="diff-btn" data-diff="grunt">GRUNT</button>
           <button class="diff-btn active" data-diff="slayer">SLAYER</button>
-          <button class="diff-btn locked" data-diff="nightmare">NIGHTMARE (LOCKED)</button>
+          <button class="diff-btn" data-diff="berserk">BERSERK</button>
+          <button class="diff-btn" data-diff="ironsoul">IRON SOUL</button>
+          <button class="diff-btn locked" data-diff="nightmare">NIGHTMARE</button>
         </div>
         <div id="diff-desc"></div>
         <div id="diff-best"></div>
       </div>
+      <div id="sin-pick">
+        <div class="diff-label">TAKE ON SINS</div>
+        <div id="sin-row"></div>
+        <div id="sin-desc"></div>
+      </div>
       <div id="daily-line" class="daily-line hidden"></div>
       <div class="btn-col">
         <button id="btn-start" class="btn btn-primary">ENTER THE HELLGATE</button>
+        <button id="btn-codex" class="btn">THE GRIMOIRE</button>
+        <button id="btn-pad" class="btn">CONTROLLER</button>
         <button id="btn-hall" class="btn">HALL OF ASH</button>
-        <button id="btn-controls" class="btn">CONTROLS &amp; SETTINGS</button>
+        <button id="btn-controls" class="btn">SETTINGS</button>
       </div>
       <div id="hall-panel" class="panel hidden">
         <div class="hall-head"><span>HALL OF ASH</span><button id="btn-hall-wipe" class="mini-btn">WIPE</button></div>
@@ -129,15 +139,16 @@
           <div><kbd>MOUSE</kbd></div><div>Look around</div>
           <div><kbd data-key="fire">LMB</kbd> hold</div><div>Fire PRIMARY weapon</div>
           <div><kbd data-key="altfire">RMB</kbd></div><div>Fire SECONDARY weapon</div>
-          <div><kbd data-key="w1">1</kbd><kbd data-key="w2">2</kbd><kbd data-key="w3">3</kbd></div><div>Pick primary — Ripper / Scattergun / Vulcan</div>
-          <div><kbd data-key="cycle">Q</kbd> or wheel</div><div>Cycle secondary — Thumper / Nova Lance / Hellbouncer</div>
-          <div><kbd data-key="swap">R</kbd></div><div>Take the rolled gun you are standing at</div>
+          <div><kbd data-key="w1">1</kbd><kbd data-key="w2">2</kbd><kbd data-key="w3">3</kbd><kbd data-key="w4">4</kbd><kbd data-key="w5">5</kbd></div><div>Pick primary — Ripper / Scattergun / Vulcan / Railgun / Pyre</div>
+          <div><kbd data-key="cycle">Q</kbd> or wheel</div><div>Cycle secondary — Thumper / Nova Lance / Hellbouncer / Sawmill</div>
+          <div><kbd data-key="swap">R</kbd></div><div>Take the gun you are standing at, or use an altar</div>
           <div><kbd data-key="rip">F</kbd></div><div>RIP — execute a wounded demon, heal, refill a dash, reset the cooldown</div>
           <div><kbd data-key="dash">SHIFT</kbd></div><div>Demon-dash — two charges, dodges fire while dashing</div>
           <div><kbd data-key="jump">SPACE</kbd></div><div>Jump</div>
           <div><kbd data-key="mute">M</kbd></div><div>Mute / unmute</div>
           <div><kbd>ESC</kbd></div><div>Pause</div>
-          <div><kbd>GAMEPAD</kbd></div><div>L-stick move · R-stick look · RT primary · LT secondary · A dash · X RIP · Y jump · LB/RB swap · START pause</div>
+          <div><kbd data-key="codex">B</kbd></div><div>Open the Grimoire: every gun, demon, keeper and rule</div>
+          <div><kbd>GAMEPAD</kbd></div><div>Five layouts and a full remap under CONTROLLER on the title screen</div>
         </div>
         <div class="settings">
           <label>Mouse sensitivity <input type="range" id="set-sens" min="0.3" max="2.5" step="0.05" value="1"> <output id="out-sens">1.00</output></label>
@@ -145,11 +156,9 @@
           <label>SFX volume <input type="range" id="set-sfx" min="0" max="1" step="0.05" value="0.9"> <output id="out-sfx">90%</output></label>
           <label>Screen shake <input type="range" id="set-shake" min="0" max="1.5" step="0.05" value="1"> <output id="out-shake"></output></label>
           <label>Field of view <input type="range" id="set-fov" min="65" max="110" step="1" value="76"> <output id="out-fov"></output></label>
-          <label>Gamepad look sensitivity <input type="range" id="set-pad-sens" min="0.4" max="2.5" step="0.05" value="1"> <output id="out-pad-sens">1.00</output></label>
-          <label>Gamepad deadzone <input type="range" id="set-dead" min="0.05" max="0.35" step="0.01" value="0.18"> <output id="out-dead">0.18</output></label>
           <label>Damage numbers <input type="checkbox" id="set-nums"></label>
           <label>Glow and screen effects <input type="checkbox" id="set-glow"></label>
-          <label>Invert Y (mouse + pad) <input type="checkbox" id="set-invert"></label>
+          <label>Invert mouse Y <input type="checkbox" id="set-invert"></label>
         </div>
         <div class="bind-head"><span>KEY BINDINGS</span><button class="mini-btn btn-bind-reset">RESET</button></div>
         <div class="bind-list"></div>
@@ -168,7 +177,9 @@
       <div class="btn-col">
         <button id="btn-resume" class="btn btn-primary">RESUME</button>
         <button id="btn-restart" class="btn">RESTART SECTOR</button>
+        <button id="btn-codex-2" class="btn">THE GRIMOIRE</button>
         <button id="btn-pause-settings" class="btn">SETTINGS</button>
+        <button id="btn-pad-2" class="btn">CONTROLLER</button>
         <button id="btn-quit" class="btn btn-danger">ABANDON RUN</button>
       </div>
       <div id="pause-settings" class="panel hidden">
@@ -224,12 +235,37 @@
       <div id="dead-rank" class="rank-badge hidden">A</div>
       <div class="stats-grid hidden" id="dead-stats"></div>
       <div id="dead-info" class="best-line"></div>
+      <div id="dead-note"></div>
       <div class="btn-col">
         <button id="btn-defy" class="btn btn-primary hidden">DEFY THE GATE — HALF SCORE</button>
         <button id="btn-retry" class="btn btn-primary">RETRY SECTOR</button>
         <button id="btn-copy" class="btn hidden">COPY RESULT</button>
+        <button id="btn-codex-3" class="btn">WHAT KILLED ME?</button>
         <button id="btn-dead-quit" class="btn btn-danger">ABANDON RUN</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ============================== THE GRIMOIRE ============================== -->
+  <div id="codex" class="overlay hidden">
+    <div class="cx-book">
+      <div class="cx-head"><h2>THE GRIMOIRE</h2><button id="cx-close" class="mini-btn">CLOSE</button></div>
+      <div id="cx-tabs"></div>
+      <div class="cx-cols">
+        <div id="cx-list"></div>
+        <div id="cx-page"><canvas id="cx-art" width="300" height="220"></canvas><div class="cx-title"><span id="cx-name"></span><small id="cx-kind"></small></div><div id="cx-body"></div></div>
+      </div>
+      <div class="cx-foot">Arrow keys or WASD turn the pages. ESC closes the book.</div>
+    </div>
+  </div>
+
+  <!-- ============================== CONTROLLER ============================== -->
+  <div id="padscreen" class="overlay hidden">
+    <div class="cx-book">
+      <div class="cx-head"><h2>CONTROLLER</h2><span><button id="pad-reset" class="mini-btn">RESET</button> <button id="pad-close" class="mini-btn">CLOSE</button></span></div>
+      <div id="pad-status"></div>
+      <div id="pad-presets"></div><p id="pad-text"></p>
+      <div class="pad-cols"><div><div id="pad-diagram"></div><div id="pad-sliders" class="settings"></div></div><div><div id="pad-binds"></div><p class="tip">Click an action, then press a button on the pad. If the button was taken, the two swap. MENU always pauses.</p></div></div>
     </div>
   </div>
 
@@ -249,7 +285,7 @@
     </div>
   </div>
 </div>
-<script src="./dist/game.js?v=e8bc6ed087"></script>
+<script src="./dist/game.js?v=04925e974f"></script>
 <script>
 // GitHub Pages lets browsers reuse this page for 10 minutes. Ask the server for the current one, and if it carries
 // another version stamp, reload once. Only from the title screen, so a run is never interrupted.

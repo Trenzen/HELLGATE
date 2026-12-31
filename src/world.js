@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { CELL, WALL_CHARS } from './levels.js';
 
+import { MURAL_KINDS } from './menace.js';
+import { hash_str } from './rng.js';
+
 const PALETTES = [
   { wall: { '#': 'stone', B: 'brick' }, floor: 'stone', ceil: 'rock', lava: 'lava', lavaLight: 0xff6a22, ceilTint: 0x8f8f96 },          // 0 Bloodworks
   { wall: { '#': 'tech', B: 'metal' }, floor: 'metal', ceil: 'metal', lava: 'lava', lavaLight: 0xff6a22, ceilTint: 0x8f8f96 },        // 1 Furnace Pits
@@ -14,7 +17,7 @@ const PALETTES = [
 
 const PICKUP_CHARS = {
   '+': 'medkit', m: 'medkit_big', a: 'armor', A: 'ammo', K: 'belt', s: 'shells', R: 'rockets', C: 'cells',
-  S: 'scattergun', V: 'vulcan', L: 'nova', J: 'railgun', N: 'bouncer', u: 'slugs',
+  S: 'scattergun', V: 'vulcan', L: 'nova', J: 'railgun', N: 'bouncer', u: 'slugs', Y: 'pyre', W: 'sawmill', f: 'fuel', d: 'saws',
 };
 const ENEMY_CHARS = { e: 'grunt', i: 'imp', b: 'brute', t: 'tyrant', h: 'hound', w: 'wisp' };
 
@@ -122,13 +125,13 @@ export class World {
   _build() {
     const { w, h, ox, oz, wallH, palette, textures } = this;
     // ---------------- walls, merged per material
-    const mats = {};
+    const mats = {}, seed = hash_str((this.rows.join('') + this.w).slice(0, 900)); this.mural_mats = [];
     const add_vert = (m, x, y, z, nx, ny, nz, u, v) => {
       m.pos.push(x, y, z); m.norm.push(nx, ny, nz); m.uv.push(u, v);
     };
     const add_quad = (m, a, b, c, d, n) => {
-      const i = m.pos.length / 3;
-      for (const [p, uv] of [[a, [0, 0]], [b, [1, 0]], [c, [1, wallH / CELL]], [d, [0, wallH / CELL]]]) {
+      const i = m.pos.length / 3, top = m.tall ? 1 : wallH / CELL;
+      for (const [p, uv] of [[a, [0, 0]], [b, [1, 0]], [c, [1, top]], [d, [0, top]]]) {
         add_vert(m, p[0], p[1], p[2], n[0], n[1], n[2], uv[0], uv[1]);
       }
       m.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
@@ -137,12 +140,14 @@ export class World {
     for (let cz = 0; cz < h; cz++) for (let cx = 0; cx < w; cx++) {
       if (!this.solid[this.idx(cx, cz)]) continue;
       const mat_name = palette.wall[this.rows[cz][cx]] || 'stone';
-      if (!mats[mat_name]) mats[mat_name] = { pos: [], norm: [], uv: [], idx: [] };
-      const m = mats[mat_name];
       const x0 = ox + cx * CELL, x1 = x0 + CELL, z0 = oz + cz * CELL, z1 = z0 + CELL;
       for (const [dx, dz] of dirs) {
         const nx = cx + dx, nz = cz + dz;
         if (this.is_solid(nx, nz)) continue;
+        // most of the wall is plain. Some of it is filthy, and some of it looks back
+        const q = Math.imul(cx * 374761393 + cz * 668265263 + dx * 69069 + dz * 362437 + seed, 1274126177) >>> 0, r = (q >>> 8) % 100;
+        const key = r < 24 ? mat_name + '|m|' + MURAL_KINDS[(q >>> 16) % MURAL_KINDS.length] : r < 46 ? mat_name + '|f|' + (q >>> 16) % 3 : mat_name;
+        const m = mats[key] || (mats[key] = { pos: [], norm: [], uv: [], idx: [], tall: key !== mat_name });
         if (dx === 1) add_quad(m, [x1, 0, z1], [x1, 0, z0], [x1, wallH, z0], [x1, wallH, z1], [1, 0, 0]);
         else if (dx === -1) add_quad(m, [x0, 0, z0], [x0, 0, z1], [x0, wallH, z1], [x0, wallH, z0], [-1, 0, 0]);
         else if (dz === 1) add_quad(m, [x0, 0, z1], [x1, 0, z1], [x1, wallH, z1], [x0, wallH, z1], [0, 0, 1]);
@@ -156,7 +161,9 @@ export class World {
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(m.norm, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(m.uv, 2));
       geo.setIndex(m.idx);
-      const mat = new THREE.MeshLambertMaterial({ map: textures.wall[name], side: THREE.DoubleSide });
+      const [base, how, which] = name.split('|'), art = how && textures.murals[base][how === 'm' ? 'mural' : 'filth'][which];
+      const mat = new THREE.MeshLambertMaterial(art ? { map: art.map, emissive: 0xffffff, emissiveMap: art.glow, emissiveIntensity: 0.8, side: THREE.DoubleSide } : { map: textures.wall[name], side: THREE.DoubleSide });
+      if (art) this.mural_mats.push(mat);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.matrixAutoUpdate = false;
       this.group.add(mesh);
@@ -164,7 +171,7 @@ export class World {
     }
 
     // ---------------- floor
-    const ftex = repeat_tex(textures.floor[palette.floor], w, h);
+    const ftex = repeat_tex(textures.floor[palette.floor], w / 4, h / 4);
     const fmat = new THREE.MeshLambertMaterial({ map: ftex });
     const fgeo = new THREE.PlaneGeometry(w * CELL, h * CELL, 1, 1);
     const floor = new THREE.Mesh(fgeo, fmat);
@@ -174,7 +181,7 @@ export class World {
     this.disposables.push(ftex, fmat, fgeo);
 
     // ---------------- ceiling
-    const ctex = repeat_tex(textures.ceil[palette.ceil], w * 0.75, h * 0.75);
+    const ctex = repeat_tex(textures.ceil[palette.ceil], w * 0.75 / (textures.ceil[palette.ceil].userData.span || 1), h * 0.75 / (textures.ceil[palette.ceil].userData.span || 1));
     const cmat = new THREE.MeshLambertMaterial({ map: ctex, color: palette.ceilTint || 0x8f8f96, side: THREE.DoubleSide });
     const cgeo = new THREE.PlaneGeometry(w * CELL, h * CELL, 1, 1);
     const ceil = new THREE.Mesh(cgeo, cmat);
@@ -399,7 +406,8 @@ export class World {
   }
 
   update(dt, t) {
-    if (this.torch_mat) this.torch_mat.opacity = 0.44 + Math.sin(t * 11) * 0.03 + Math.sin(t * 7.3 + 1) * 0.035;
+    if (this.mural_mats) for (let i = 0; i < this.mural_mats.length; i++) this.mural_mats[i].emissiveIntensity = 0.7 + (this.beat || 0) * 0.8 + Math.sin(t * 1.7 + i * 2.1) * 0.3 + (Math.sin(t * 0.61 + i * 5) > 0.985 ? -0.7 : 0); // they breathe, and now and then they blink
+    if (this.torch_mat) this.torch_mat.opacity = 0.42 + (this.beat || 0) * 0.16 + Math.sin(t * 11) * 0.03 + Math.sin(t * 7.3 + 1) * 0.035;
     if (this.lava_tex) {
       this.lava_tex.offset.x = t * 0.035 % 1;
       this.lava_tex.offset.y = (Math.sin(t * 0.6) * 0.02 + t * 0.02) % 1;
