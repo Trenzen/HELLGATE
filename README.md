@@ -19,6 +19,10 @@
   <img src="docs/screenshots/high-ground.jpg" alt="Demons holding a raised balcony and tower in the Furnace Pits, Hellbouncer in hand" width="49%">
 </p>
 <p align="center">
+  <img src="docs/screenshots/void-seraph.jpg" alt="The Void Seraph, a six-winged gatekeeper, fills a sealed arena with rings of violet orbs" width="49%">
+  <img src="docs/screenshots/tyrant-gate.jpg" alt="An enraged Ash Tyrant spins out spiral arms of fire in the gate arena" width="49%">
+</p>
+<p align="center">
   <img src="docs/screenshots/bloodworks.png" alt="Sector 01 — Bloodworks: Ripper firing at a Hell Grunt, wounded imp flagged [F] RIP, chain ×6 live" width="49%">
   <img src="docs/screenshots/furnace-pits.png" alt="Sector 02 — Furnace Pits: Vulcan chewing through a Cinder Imp beside the lava channel, pressure hot, chain ×12" width="49%">
 </p>
@@ -108,15 +112,46 @@ HELLGATE is a love letter to 1993-era rip-and-tear shooters, rebuilt for the bro
 
 ---
 
-## 🆕 v3 — procedural descent
+## 🆕 v5 — gatekeepers, rolled guns, omens
+
+### Every sector ends in a boss fight
+
+1. **Feed the gate.** Fill the tithe bar. If you run out of demons first, the gate takes what it got.
+2. **Enter the gate hall** when you are ready: a marker shows the way. The doors seal behind you.
+3. **Kill the gatekeeper.** It has a name, three phases you cannot skip, and an aspect from sector 2 on (**Molten**, **Brooding**, **Swift**, **Ironbound**).
+4. **Stand in the open gate** for a second to descend. Step out and it lets go, so you can loot first.
+
+- **Stagger** — damage fills the yellow bar under its health. When it is full the boss drops for 3 seconds and takes ×1.6 damage. RIP it then for a large hit and +30 HP. Bait its charge into a wall to fill a third of the bar.
+- **Three keepers** — **Ash Tyrant** (volleys, slams, charges, spirals), **Bone Warden** (leaps, quakes, bone cages, closing rings) and the flying **Void Seraph** (orb rings, a sweeping beam, blinks). Never the same one twice in a row; sector 7 is always the Seraph.
+- **Marked ground** — a ring on the floor is where something is about to land.
+- **Died in there?** You come back at the gate with the sector already paid, against the same boss.
+- The arena resupplies ammo when you run low.
+
+### Guns are rolled
+
+- Every shot rolls ±18% damage, about 7% are **lucky** (×1.7), and automatics lose bite past 24 m. Damage numbers count up over each demon (can be turned off).
+- Gatekeepers always drop a gun. Elites, breeds, lockdown caches and sector gun spots can too. **Tempered** guns have one trait, **Hellforged** two, **Relics** three, out of 13: burning, arcing, exploding, ricocheting, piercing, life-stealing, cluster rockets and more.
+- Your first rolled version of a gun is picked up by walking over it. After that, press `R` (D-pad up) at a gun to swap.
+
+### No two descents alike
+
+- **Four floor plans** (halls, warren, galleries, chambers), shaped rooms, alcoves, and new wall and lava colours each run.
+- **Sector themes** — The Horde, The Pack, Choir of Cinders, The Butchers, Storm Front.
+- **Omens** from sector 2 — Blood Moon, Blackout, Weightless, Powder Keg, Swarm, Golden Hour, Falling Sky. Each bends one rule.
+- **Breeds** — Marksman (red aiming line), Scrapper, Triad Imp, Mortar Imp, Leaper Brute, Cinder Hound, Tempest Wisp. Every demon also varies in size, health and speed.
+- **Pacts in the campaign** — one after each gatekeeper. Four new: Executioner, Kindling, Plated, Scavenger.
+- **Jump pads** throw you onto the high ground.
+- **Glow and screen effects** (can be turned off), bullet holes, heated barrels, and guns lit by their own fire.
+
+## v3 — procedural descent
 
 - **Procedural sectors** — every campaign sector is regenerated from the run seed: rectangular halls joined by L-corridors and loops, quadrant lava pools, wall pillars, accent walls, and props placed by role. Same seed, same map; a new run rolls new maps.
 - **Spawns from every angle** — enemies are seeded round-robin across rooms; packs follow three lane flow fields (direct / left flank / right flank) instead of one conga line, and separate instead of stacking.
 - **Flying Storm Wisps** — from sector 2 on, hover at ~2.75 m, orbit at range, strafe and fire cyan bolts. They cannot be reached by ground-level spray.
-- **Bosses** — sectors 1–4 carry one boss (the **Bone Warden** in sector 4, an **Ash Tyrant** in the rest), and halls with several bosses alternate the two; every sector after adds one more (sector 5 = 2, 6 = 3, 7 = 4). Each boss wakes the moment you step into its hall, with the room's adds. Tyrant phases: **1** brawler, **2** volley + telegraphed charge + strafe, **3** enraged and summons a brood.
+- **Bosses** — every sector has its gatekeeper; sectors 5, 6 and 7 add 1, 2 and 3 lesser bosses roaming the halls.
 - **Tighter combat loop** — bigger demon HP pools (+ sector scaling 6%/sector), user-configured F RIP finisher (bar threshold nearly doubled), vents birth faster and in batches (capped), the lockdown seal fires up to twice per sector, and drop pity guarantees ammo after 6 dry kills and health after 9 when hurt.
 - **Per-gun ammo** — Ripper rounds, Vulcan belts, shells, rockets and cells are separate pools with their own pickups (belt crates, orange).
-- **HUD legibility** — the weapon sits low-right and smaller, the reticle is a thin dot with four short ticks, and the exit gate is red while sealed, green (and slow-pulsing) when tithe opens it. Endless never shows a descend button.
+- **HUD legibility** — the weapon sits low-right and smaller, the reticle is a thin dot with four short ticks, and the exit gate is red while sealed and green when open. Endless never shows a descend button.
 - **Controls** — `F` is RIP; RMB is secondary only; settings add gamepad look sensitivity, radial deadzone and Y-invert (mouse + pad).
 
 ### High ground and gun feel
@@ -133,7 +168,7 @@ The old game wanted every demon dead before the exit opened. Now the gate only a
 
 ### Tithe
 
-Every demon pays tithe when it dies: Grunt / Imp / Hellhound **1**, Brute **2**, Tyrant / Warden **5**, any hellbound elite **×2**. The exit gate opens the moment the sector's tithe bar fills (about 72% of the sector's total tithe) — the rest of the pack is still hunting you. The HUD shows `TITHE x / need` top-right; the gate burns red while sealed and turns green when paid. Leave early for safety, or stay in the meat grinder for score.
+Every demon pays tithe when it dies: Grunt / Imp / Hellhound **1**, Brute **2**, Tyrant / Warden **5**, any hellbound elite **×2**. When the bar fills (about 72% of the sector's total tithe) the gatekeeper can be called, and the rest of the pack is still hunting you. The HUD shows `TITHE x / need` top-right; the gate burns red while sealed, gold when paid, and green once its keeper is dead.
 
 ### Cull chain
 
@@ -219,7 +254,7 @@ No exit, no tithe, no descend button. One procedural arena per seed, waves that 
 
 - **Wave size** — `6 + 1.4·(n−1)` demons, clamped 6–22. A 2.5 s breather separates waves; spawns land 9–22 m away, out of sight where the map allows.
 - **Composition** — wave 1 is Grunts, waking one by one and coming to you. Wave 2+ adds **Hellhounds** (~25%) and **Storm Wisps** (~10%, flyers), wave 3+ adds **Brutes** (~1/8) and ~20% **volatile imps**.
-- **Ascendant waves** — every 5th wave: 1 boss for wave 5 (Warden and Tyrant take turns), +1 boss every 5 waves after (wave 10 = 2, 15 = 3, 20+ = 4), with Imps and Brutes as escorts, plus Grunts/Hounds/Wisps to fill. Breaking an Ascendant opens the **Pact** choice.
+- **Ascendant waves** — every 5th wave: 1 boss for wave 5 (the first is a named keeper: Warden, Seraph and Tyrant take turns), +1 boss every 5 waves after (wave 10 = 2, 15 = 3, 20+ = 4), with Imps and Brutes as escorts, plus Grunts/Hounds/Wisps to fill. Breaking an Ascendant opens the **Pact** choice.
 - **Scaling** — demon HP `×min(1 + 0.04·(n−1), 2.4)`, speed `×min(1 + 0.012·(n−1), 1.15)`, damage `×min(1 + 0.018·(n−1), 1.35)`. Elite chance `diff.elite + 0.015·(n−1)`, capped 55%; at least one elite from wave 6.
 - **Score** — kill score `× (1 + 0.12·(n−1)) × chain × bonuses × difficulty`; each cleared wave pays `+40·n`.
 - **Drops** — an ammo crate at your feet after every wave; every 4th wave also drops armour and a big medkit. **Scattergun** drops after wave 2, **Hellbouncer** after wave 3, **Vulcan** after wave 4, **Nova Lance** after wave 6, **Railgun** after wave 8. You start with Ripper + Thumper.
@@ -229,7 +264,7 @@ No exit, no tithe, no descend button. One procedural arena per seed, waves that 
 
 ### Pacts
 
-After every Ascendant wave the game pauses on three cards; pick one with a click or `1` / `2` / `3`. Pacts stack for the rest of the run and never repeat. Ten in the pool:
+After every Ascendant wave the game pauses on three cards; pick one with a click or `1` / `2` / `3`. Pacts stack for the rest of the run and never repeat. The campaign offers one after each gatekeeper. Fourteen in the pool:
 
 | Pact | Effect |
 |:---|:---|
@@ -240,8 +275,12 @@ After every Ascendant wave the game pauses on three cards; pick one with a click
 | **HELLFIRE** | Barrel and volatile bursts: +60% damage, +30% radius. |
 | **TRIPLE STEP** | +1 dash charge (a third pip appears). Dash recharge −20%. |
 | **LEECH** | 4% of gun damage heals you, capped at 3 HP/s. |
-| **SECOND WIND** | First lethal hit each wave leaves you at 1 HP with 1 s invulnerability. |
+| **SECOND WIND** | First lethal hit each sector or wave leaves you at 1 HP with 1 s invulnerability. |
 | **SWARM** | Ripper and Vulcan rounds pierce one extra demon. |
+| **EXECUTIONER** | +35% damage to staggered bosses and to demons below a third of their health. |
+| **KINDLING** | Headshot kills burst into flame and set nearby demons alight. |
+| **PLATED** | Start every sector or wave with at least 40 armor. Bosses hit 15% softer. |
+| **SCAVENGER** | Demons drop guns twice as often, and a new gun fills its ammo. |
 | **COOL HEAD** | Overcharge lasts +2.5 s. Chain window +0.4 s. |
 
 ### Daily Descent
@@ -262,7 +301,7 @@ Local top-5 leaderboards per mode (Campaign, Endless, Daily) live in `localStora
 
 - <kbd>Enter</kbd> starts the selected mode from the title, descends on sector clear, retries on death, restarts on victory.
 - <kbd>R</kbd> on the death screen retries immediately.
-- Endless retry starts a fresh run; campaign retry restores the sector entry snapshot.
+- Endless retry starts a fresh run; campaign retry restores the sector entry snapshot, or puts you back at the gate if its keeper killed you.
 
 ---
 
@@ -282,7 +321,7 @@ Local top-5 leaderboards per mode (Campaign, Endless, Daily) live in `localStora
 | `M` | Mute / unmute all audio |
 | `Esc` | Pause — release mouse, restart sector, settings, abandon run |
 | `Enter` | Start from title · next sector on clear · retry on death · restart on victory |
-| `R` | Retry immediately from the death screen |
+| `R` | Take the rolled gun you are standing at · retry from the death screen |
 | `1` `2` `3` (Pact screen) | Pick a Pact card |
 
 **Gamepad** (standard mapping, polled every frame — plug in and play):
@@ -298,6 +337,7 @@ Local top-5 leaderboards per mode (Campaign, Endless, Daily) live in `localStora
 | Y | Jump |
 | LB / RB | Cycle primary |
 | B | Cycle secondary |
+| D-pad up | Take the rolled gun you are standing at |
 | Start | Pause / resume |
 | A (menus) | Start · retry · descend · pick first Pact |
 
@@ -318,6 +358,9 @@ Append `?nolock=1` to the URL to play without pointer lock (relative mouse-look;
 | **Blood Brute** | 112 | 2 | 300 | Fast melee charger with heavy knockback. Lunges harder if you backpedal through a dash. | Rockets (42%) |
 | **Ash Tyrant** | 360 | 5 | 800 | Boss. Fires a 3-fireball fan — a 5-fireball fan below 45% HP — and slams in melee. A health bar appears once it notices you. | Cells + big medkit |
 | **Bone Warden** | 330 | 5 | 850 | Boss. Leaps at where you are heading, then the landing sends out a ground shockwave: jump it, dash through it or fight from high ground. Also throws a low fan of bone shards. Leaps twice in a row when enraged. | Cells + big medkit |
+| **Void Seraph** | – | – | 900 | Gatekeeper only. Flies, throws rings of orbs, sweeps a waist-high beam and blinks around you. | Cells + big medkit |
+
+Gatekeepers have far more health than the lesser bosses above: 1,300 to 1,450 in sector 1, rising 24% per sector.
 
 **Variants**
 

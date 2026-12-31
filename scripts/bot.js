@@ -36,8 +36,9 @@ window.bot = async function bot({ diff = 'slayer', runs = 1, skill = 0.5, maxDea
     while (G.levelIndex < sectors) {
       if (G.state !== 'playing') {
         clear_keys();
-        if (G.state === 'dead') { deaths++; row.deaths++; if (row.deaths >= maxDeaths) { row.quit = true; rows.push(row); break; } g.restart_level_flow(); prevHp = P.hp; continue; }
+        if (G.state === 'dead') { deaths++; row.deaths++; if (G.keeper) { row.gateDeaths = (row.gateDeaths || 0) + 1; row.left = (row.left || '') + ' ' + Math.round(G.keeper.hp / G.keeper.maxHp * 100) + '%'; } if (row.deaths >= maxDeaths) { row.quit = true; rows.push(row); break; } g.retry_flow(); prevHp = P.hp; continue; }
         if (G.state === 'clear') { rows.push({ ...row, end: Math.round(P.hp) }); if (G.levelIndex + 1 >= sectors) break; g.next_level(); row = fresh(); prevHp = P.hp; continue; }
+        if (G.state === 'pact') { g.next_pact(); row = fresh(); prevHp = P.hp; continue; }
         if (G.state === 'victory') { rows.push({ ...row, end: Math.round(P.hp) }); break; }
         g.step(1); if (G.state === 'paused') g.resume_game();
         await new Promise((r) => setTimeout(r, 20)); continue; // the clear screen arrives on a real timer
@@ -54,13 +55,13 @@ window.bot = async function bot({ diff = 'slayer', runs = 1, skill = 0.5, maxDea
         errY = errY * 0.72 + (Math.random() - 0.5) * 0.09 * (1.5 - skill); errP = errP * 0.72 + (Math.random() - 0.5) * 0.05 * (1.5 - skill);
         // where to go
         const dist = (o) => Math.hypot(o.x - P.x, o.z - P.z);
-        const near = (test) => G.pickups.filter((p) => !p.taken && test(p.type)).sort((a, b) => dist(a) - dist(b))[0];
+        const near = (test) => G.pickups.filter((p) => !p.taken && test(p.type) && (!g.BOSS.sealed || g.BOSS.in_rect(G.level.arena, p.x, p.z))).sort((a, b) => dist(a) - dist(b))[0];
         let goal = null;
         const owned = G.weapons.owned, A = G.ammo;
         if (P.hp < 55) goal = near((t) => /health|med|stim|soul|mega/i.test(t));
         if (!goal) goal = near((t) => g.WEAPONS[t] && !owned[t]);
         if (!goal && A.ripper + A.shells * 4 + A.vulcan < 80) goal = near((t) => /ammo|clip|shell|belt|bullet|slug/i.test(t));
-        if (!goal) goal = G.sector.open ? W.exit : foe || G.enemies.filter((e) => e.alive).sort((a, b) => dist(a) - dist(b))[0] || G.vents.find((v) => v.alive) || W.exit;
+        if (!goal) goal = G.sector.stage === 'open' || G.sector.stage === 'summon' ? W.exit : foe || G.enemies.filter((e) => e.alive).sort((a, b) => dist(a) - dist(b))[0] || G.vents.find((v) => v.alive) || W.exit;
         let [dx, dz, up] = path_dir(W, goal.x, goal.z), l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
         if (foe) {
           // hold a fighting distance and circle
@@ -71,6 +72,9 @@ window.bot = async function bot({ diff = 'slayer', runs = 1, skill = 0.5, maxDea
           const ml = Math.hypot(mx, mz) || 1, ax = P.x + mx / ml * 2.4, az = P.z + mz / ml * 2.4;
           if (W.is_solid_at(ax, az) || W.is_lava_cell(W.cell_of(ax, az).cx, W.cell_of(ax, az).cz)) strafe *= -1; else { dx = mx / ml; dz = mz / ml; }
         }
+        // step out of marked ground
+        const m = g.BOSS.meteors.find((q) => Math.hypot(q.x - P.x, q.z - P.z) < q.r + 0.8);
+        if (m && Math.random() < 0.35 + skill * 0.6) { const l2 = Math.hypot(P.x - m.x, P.z - m.z) || 1; dx = (P.x - m.x) / l2 || 1; dz = (P.z - m.z) / l2; if (m.delay - m.t < 0.4 && Math.random() < skill) g.do_dash(); }
         // aim
         let yaw = Math.atan2(-dx, -dz), pitch = 0;
         if (tgt) { const d = dist(tgt); yaw = Math.atan2(-(tgt.x - P.x), -(tgt.z - P.z)) + errY; pitch = Math.atan2((tgt.y || 0) + (tgt.height || 2) * 0.62 - eyeY, d) + errP; }
@@ -93,6 +97,7 @@ window.bot = async function bot({ diff = 'slayer', runs = 1, skill = 0.5, maxDea
         if (G.waves.some((w) => w.delay <= 0 && Math.abs(Math.hypot(P.x - w.x, P.z - w.z) - w.r) < 3.5) && Math.random() < 0.3 + skill * 0.4) g.do_jump();
       }
       try { g.step(1); } catch (e) { errs.push(String(e.stack).slice(0, 300)); if (errs.length > 5) break; }
+      if (G.keeper) { row.keeper = G.keeper.type + '/' + (G.keeper.aspect || '-'); row.fight = (row.fight || 0) + 1 / 60; row.stag = (row.stag || 0) + (G.keeper.stagT > 0 && !row.was ? 1 : 0); row.was = G.keeper.stagT > 0; }
       row.time += 1 / 60; row.lowest = Math.min(row.lowest, Math.round(P.hp));
       if (P.hp < prevHp) {
         row.dmg += prevHp - P.hp;
@@ -100,7 +105,7 @@ window.bot = async function bot({ diff = 'slayer', runs = 1, skill = 0.5, maxDea
         const n = G.lavaT > 0 ? 'lava' : k ? k.type : 'none'; row.killers[n] = Math.round((row.killers[n] || 0) + prevHp - P.hp);
       }
       prevHp = P.hp;
-      if (row.time > limit) { row.stuck = [Math.round(P.x), Math.round(P.z), G.sector.tithe + '/' + G.sector.need]; rows.push(row); break; }
+      if (row.time > limit) { row.stuck = [Math.round(P.x), Math.round(P.z), G.sector.tithe + '/' + G.sector.need, G.sector.stage]; rows.push(row); break; }
       if (tick % 600 === 0) await new Promise((r) => setTimeout(r));
     }
     clear_keys();
@@ -108,5 +113,5 @@ window.bot = async function bot({ diff = 'slayer', runs = 1, skill = 0.5, maxDea
   // leave the player's records exactly as they were
   localStorage.clear(); for (const k in saved) localStorage.setItem(k, saved[k]);
   G.modePick = settings.mode; G.diffKey = settings.diff; g.enter_title();
-  return { diff, errs, rows: rows.map((r) => `r${r.run} s${r.sector} ${Math.round(r.time)}s dmg ${Math.round(r.dmg)} deaths ${r.deaths} low ${r.lowest} end ${r.end ?? '-'} near ${JSON.stringify(r.killers)}${r.stuck ? ' STUCK ' + r.stuck : ''}${r.quit ? ' QUIT' : ''}`) };
+  return { diff, errs, rows: rows.map((r) => `r${r.run} s${r.sector} ${Math.round(r.time)}s dmg ${Math.round(r.dmg)} deaths ${r.deaths} | keeper ${r.keeper || '-'} ${Math.round(r.fight || 0)}s stag ${r.stag || 0} died ${r.gateDeaths || 0}${r.left || ''} | low ${r.lowest} end ${r.end ?? '-'} near ${JSON.stringify(r.killers)}${r.stuck ? ' STUCK ' + r.stuck : ''}${r.quit ? ' QUIT' : ''}`) };
 };

@@ -36,6 +36,12 @@ export class World {
     this.level_index = level_index;
     this.textures = textures;
     this.palette = PALETTES[level_index % PALETTES.length];
+    const dress = level.dress;
+    if (dress) {
+      const p = this.palette, B = dress.B && dress.B !== p.wall['#'] ? dress.B : p.wall.B;
+      const hue = (hex) => new THREE.Color(hex).offsetHSL(dress.hue, 0, 0).getHex();
+      this.palette = { ...p, wall: { '#': p.wall['#'], B }, floor: dress.floor || p.floor, lavaLight: hue(p.lavaLight || 0xff6a22) };
+    }
     this.rows = level.rows;
     this.h = level.rows.length;
     this.w = level.rows[0].length;
@@ -52,6 +58,7 @@ export class World {
     this.pickup_spawns = [];
     this.barrel_spawns = [];
     this.vent_spawns = [];
+    this.pad_spawns = [];
     this.lockdown = null;
     this.boss_rooms = level.boss_rooms || [];
     this.spawn = { x: 0, z: 0 };
@@ -105,6 +112,7 @@ export class World {
         if (PICKUP_CHARS[ch]) { this.pickup_spawns.push({ type: PICKUP_CHARS[ch], cx, cz, x: p.x, z: p.z }); continue; }
         if (ch === 'o') { this.barrel_spawns.push({ cx, cz, x: p.x, z: p.z }); continue; }
         if (ch === 'H') { this.vent_spawns.push({ cx, cz, x: p.x, z: p.z }); continue; }
+        if (ch === '^') { this.pad_spawns.push({ cx, cz, x: p.x, z: p.z }); continue; }
         if (ch === 'Z') { this.lockdown = { cx, cz, x: p.x, z: p.z }; continue; }
       }
     }
@@ -224,6 +232,7 @@ export class World {
     this.exit_pad_mat = new THREE.MeshBasicMaterial({ color: 0xff2a1a, side: THREE.DoubleSide });
     const pgeo = new THREE.PlaneGeometry(CELL * 0.86, CELL * 0.86);
     const pad = new THREE.Mesh(pgeo, this.exit_pad_mat);
+    pad.visible = false; // the pool below replaced it; kept as the colour source
     pad.rotation.x = -Math.PI / 2;
     pad.position.set(ep.x, 0.07, ep.z);
     this.group.add(pad);
@@ -238,7 +247,31 @@ export class World {
     this.exit_light = new THREE.PointLight(0xff3322, 22, 16, 1.8);
     this.exit_light.position.set(ep.x, 2.2, ep.z);
     this.group.add(this.exit_light);
-    // exit beacon pillars (emissive strips framing the pad)
+    // the gate itself: a turning pool in the floor, a shaft of light above it, and shards that orbit it
+    this.gate_u = { t: { value: 0 }, col: { value: new THREE.Color(0xff2a1a) }, power: { value: 0.5 } };
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 5.4), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: this.gate_u,
+      vertexShader: 'varying vec2 v; void main(){ v = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec2 v; uniform float t, power; uniform vec3 col;
+        void main(){ float r = length(v), a = atan(v.y, v.x); if (r > 1.0) discard;
+          float s = sin(a * 3.0 + 7.0 / (r + 0.25) - t * 2.4) * 0.5 + 0.5; s *= sin(a * 5.0 - 4.0 / (r + 0.3) + t * 1.3) * 0.5 + 0.5;
+          float rim = smoothstep(0.06, 0.0, abs(r - 0.9)) + smoothstep(0.03, 0.0, abs(r - 0.74)) * 0.6;
+          float tick = smoothstep(0.86, 0.95, cos(a * 12.0 + t * 0.5)) * step(0.75, r) * step(r, 0.9);
+          vec3 c = col * (0.25 + s * 1.5 * power) * smoothstep(0.9, 0.2, r) + col * (rim + tick) * 1.4 + vec3(1.0) * smoothstep(0.35, 0.0, r) * power * 0.7;
+          gl_FragColor = vec4(c, 1.0); }`,
+    }));
+    pool.rotation.x = -Math.PI / 2; pool.position.set(ep.x, 0.08, ep.z); pool.renderOrder = 2; this.group.add(pool);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.1, wallH, 28, 1, true), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: this.gate_u,
+      vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec2 v; uniform float t, power; uniform vec3 col; void main(){ float s = sin(v.x * 38.0 + t) * sin(v.x * 23.0 - t * 1.7) * 0.5 + 0.5; gl_FragColor = vec4(col * s * pow(1.0 - v.y, 1.6) * power * 0.75, 1.0); }',
+    }));
+    shaft.position.set(ep.x, wallH / 2, ep.z); shaft.renderOrder = 2; this.group.add(shaft);
+    this.gate_shards = [];
+    const sgeo = new THREE.OctahedronGeometry(0.34); sgeo.scale(0.6, 2.4, 0.6);
+    const smat = new THREE.MeshLambertMaterial({ map: textures.wall[palette.wall.B], emissive: 0xff2a1a, emissiveIntensity: 0.55 });
+    this.gate_shard_mat = smat; this.disposables.push(sgeo, smat, pool.material, shaft.material);
+    for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(sgeo, smat); this.group.add(m); this.gate_shards.push(m); }
     this.exit_unlocked = false;
   }
 
@@ -343,6 +376,15 @@ export class World {
     return best;
   }
 
+  // sealed (red) -> summon (gold: the tithe is paid, the keeper is coming) -> open (green)
+  set_exit_state(s) {
+    this.set_exit_unlocked(s === 'open');
+    const hex = s === 'open' ? 0x36ff7a : s === 'summon' ? 0xffb030 : 0xff2a1a;
+    this.gate_state = s; this.gate_u.col.value.setHex(hex); this.gate_u.power.value = s === 'open' ? 1.3 : s === 'summon' ? 1 : 0.45;
+    this.gate_shard_mat.emissive.setHex(hex);
+    if (s === 'summon') { this.exit_glow_mat.color.setHex(0xffb030); this.exit_glow_mat.map = this.textures.glow.orange; this.exit_light.color.setHex(0xffa030); }
+  }
+
   set_exit_unlocked(v) {
     if (this.exit_unlocked === v) return;
     this.exit_unlocked = v;
@@ -361,6 +403,15 @@ export class World {
     if (this.lava_tex) {
       this.lava_tex.offset.x = t * 0.035 % 1;
       this.lava_tex.offset.y = (Math.sin(t * 0.6) * 0.02 + t * 0.02) % 1;
+    }
+    if (this.gate_u) {
+      this.gate_u.t.value = t * (this.gate_state === 'summon' ? 2.2 : this.gate_state === 'open' ? 1.4 : 0.6);
+      const sp = this.gate_state === 'summon' ? 1.8 : this.gate_state === 'open' ? 0.7 : 0.25;
+      this.gate_a = (this.gate_a || 0) + dt * sp;
+      this.gate_shards.forEach((m, i) => {
+        const a = this.gate_a + i / 6 * Math.PI * 2, r = this.gate_state === 'open' ? 2.7 : 2.3;
+        m.position.set(this.exit.x + Math.cos(a) * r, 1.5 + Math.sin(t * 1.7 + i * 2) * 0.3 + (this.gate_state === 'open' ? 0.9 : 0), this.exit.z + Math.sin(a) * r); m.rotation.y = -a * 2; m.rotation.z = Math.sin(t + i) * 0.2;
+      });
     }
     if (this.exit_glow) {
       // sealed gate: fast urgent red pulse. open gate: slow steady green swell.

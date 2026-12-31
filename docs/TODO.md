@@ -10,6 +10,13 @@ Done = Playwright smoke passes with zero console errors, screenshot in `docs/scr
 
 ## Roadmap (2026-12-31)
 
+### v5 pass: gatekeepers, rolled guns, omens
+- **Done:** gate flow (tithe, sealed arena, keeper, hold to descend), three keepers with phases and stagger, retry at the gate, damage rolls, 13 gun traits in three rarities, breeds, omens, themes, campaign pacts, jump pads, glow pass, bullet holes. Code: `src/boss.js`, `src/guns.js`, `src/post.js`.
+- **Fixed on the way:** you could be sealed in with no ammo (the arena now resupplies); the first keeper dropped no gun because Ripper and Thumper had no pickup art.
+- **Bot, SLAYER:** keepers take 20-60 s including retries. It finishes most runs; sector 6 stopped it once. NIGHTMARE stopped it at sector 5.
+- **Play by hand:** is a keeper fun and readable at real speed, are Relics too strong late, does the boss music work, does `R` / D-pad up feel right?
+- **Next:** more keepers per pool, a melee slot, secret rooms, a shop or altar between sectors.
+
 ### Check by hand
 1. **Late-game difficulty on SLAYER.** A bot (`scripts/bot.js`) finished all 3 GRUNT runs. On SLAYER it clears sectors 1-3 most of the time and hits a wall from sector 5 on. A person learns and it does not, so play sectors 5-7 before changing numbers. Main damage sources there: grunts, imps and hounds, not bosses.
 2. **How it feels in the hand:** recoil pattern, headshot height (top 20%), Warden leap timing (0.78 s), grenade bounce.

@@ -11,55 +11,75 @@ export const GEN_H = 26;
 // enemies: weighted counts per type; weapons: guaranteed weapon pickups;
 // pick: pickup counts by map char; lava: target pool cells; pillars: rooms
 // that get 1-2 wall pillars; matB: chance a plain wall cell is an accent wall.
-// Boss house rule (maya): sectors 1-4 carry ONE tyrant; every sector after adds +1.
+// Boss house rule (maya): sectors 1-4 carry ONE boss; every sector after adds +1.
+// One of them is always the gatekeeper, which main.js raises in the gate arena once the tithe is paid,
+// so the map itself only holds the rest (the 't' cells).
 export const BOSS_COUNTS = [1, 1, 1, 1, 2, 3, 4];
+
+// how the halls are cut: each seed picks one, so two runs of a sector do not share a silhouette
+const LAYOUTS = [
+  { id: 'halls', w: [5, 5], h: [4, 3] },
+  { id: 'warren', w: [4, 4], h: [4, 2], extra: 2 },
+  { id: 'galleries', w: [7, 5], h: [4, 2] },
+  { id: 'chambers', w: [5, 3], h: [5, 3] },
+];
+// who lives here: multiplies the sector's own mix, then the total threat is spent again
+export const THEMES = [
+  { id: 'mixed', name: '', mul: {} },
+  { id: 'horde', name: 'THE HORDE', mul: { e: 1.8, i: 0.6, b: 0.5, w: 0.5 } },
+  { id: 'pack', name: 'THE PACK', mul: { h: 3, e: 0.7, w: 0.5 } },
+  { id: 'choir', name: 'CHOIR OF CINDERS', mul: { i: 2.6, e: 0.6 } },
+  { id: 'butchers', name: 'THE BUTCHERS', mul: { b: 2.6, e: 0.7 } },
+  { id: 'storm', name: 'STORM FRONT', mul: { w: 3, i: 0.7 } },
+];
+const THREAT = { e: 1, i: 1.4, b: 2.6, h: 1.1, w: 1.3 };
 
 export const SECTOR_SPECS = [
   {
     rooms: 8, loops: 1, matB: 0.10,
-    enemies: { e: 8, i: 4, b: 1, t: 1 },
+    enemies: { e: 8, i: 4, b: 1, t: 0 },
     weapons: ['S', 'L'],
     pick: { '+': 1, m: 2, a: 2, A: 3, K: 0, s: 2, R: 1, C: 0 },
     lava: 8, pillars: 2, barrels: 9, vents: 4,
   },
   {
     rooms: 9, loops: 1, matB: 0.12,
-    enemies: { e: 10, i: 3, b: 2, t: 1, h: 1, w: 1 },
+    enemies: { e: 10, i: 3, b: 2, t: 0, h: 1, w: 1 },
     weapons: ['S', 'V', 'L'],
     pick: { '+': 1, m: 1, a: 3, A: 2, K: 1, s: 3, R: 0, C: 0 },
     lava: 22, pillars: 1, barrels: 10, vents: 4,
   },
   {
     rooms: 9, loops: 2, matB: 0.12,
-    enemies: { e: 12, i: 2, b: 2, t: 1, h: 2, w: 2 },
+    enemies: { e: 12, i: 2, b: 2, t: 0, h: 2, w: 2 },
     weapons: ['S', 'V', 'L'],
     pick: { '+': 1, m: 2, a: 2, A: 3, K: 1, s: 1, R: 0, C: 1 },
     lava: 22, pillars: 2, barrels: 12, vents: 4,
   },
   {
     rooms: 9, loops: 1, matB: 0.14,
-    enemies: { e: 7, i: 4, b: 2, t: 1, h: 2, w: 2 },
+    enemies: { e: 7, i: 4, b: 2, t: 0, h: 2, w: 2 },
     weapons: ['S', 'J', 'L'],
     pick: { '+': 1, m: 3, a: 1, A: 1, K: 1, s: 1, R: 1, C: 0, u: 1 },
     lava: 6, pillars: 2, barrels: 7, vents: 5,
   },
   {
     rooms: 9, loops: 2, matB: 0.14,
-    enemies: { e: 8, i: 4, b: 2, t: 2, h: 3, w: 3 },
+    enemies: { e: 8, i: 4, b: 2, t: 1, h: 3, w: 3 },
     weapons: ['S', 'N', 'V'],
     pick: { '+': 1, m: 3, a: 1, A: 1, K: 2, s: 1, R: 1, C: 1, u: 2 },
     lava: 14, pillars: 1, barrels: 7, vents: 5,
   },
   {
     rooms: 10, loops: 2, matB: 0.16,
-    enemies: { e: 8, i: 3, b: 2, t: 3, h: 3, w: 3 },
+    enemies: { e: 8, i: 3, b: 2, t: 2, h: 3, w: 3 },
     weapons: ['J', 'N', 'L'],
     pick: { '+': 1, m: 3, a: 1, A: 1, K: 2, s: 2, R: 1, C: 0, u: 2 },
     lava: 0, pillars: 3, barrels: 9, vents: 5,
   },
   {
     rooms: 10, loops: 2, matB: 0.18,
-    enemies: { e: 4, i: 6, b: 2, t: 4, h: 4, w: 4 },
+    enemies: { e: 4, i: 6, b: 2, t: 3, h: 4, w: 4 },
     weapons: ['J', 'N'],
     pick: { '+': 1, m: 4, a: 1, A: 1, K: 2, s: 1, R: 1, C: 1, u: 2 },
     lava: 16, pillars: 2, barrels: 8, vents: 6,
@@ -110,11 +130,14 @@ function try_generate(index, seed) {
   for (let z = 0; z < H; z++) g.push(new Array(W).fill('#'));
   const key = (x, z) => z * W + x;
 
-  // ---------------- rooms: 8-10 halls with a 2-cell margin
+  // ---------------- rooms: the gate arena first, so it always gets the space, then the halls around it
+  const layout = pick(LAYOUTS);
   const rooms = [];
-  for (let t = 0; t < 3000 && rooms.length < spec.rooms; t++) {
-    const rw = 5 + ri(5);          // 5..9 cols
-    const rh = 4 + ri(3);          // 4..6 rows
+  const target = spec.rooms + (layout.extra || 0);
+  for (let t = 0; t < 3000 && rooms.length < target; t++) {
+    const arena = rooms.length === 0;
+    const rw = arena ? 10 + ri(3) : layout.w[0] + ri(layout.w[1]);
+    const rh = arena ? 7 + ri(2) : layout.h[0] + ri(layout.h[1]);
     const rx = 1 + ri(W - 2 - rw);
     const rz = 1 + ri(H - 2 - rh);
     let ok = true;
@@ -128,17 +151,18 @@ function try_generate(index, seed) {
   if (rooms.length < Math.max(7, spec.rooms - 2)) throw gen_fail('room packing ' + rooms.length);
   for (const r of rooms) for (let z = r.z; z < r.z + r.h; z++) for (let x = r.x; x < r.x + r.w; x++) g[z][x] = '.';
 
-  // ---------------- spawn (P) and exit (X) at the farthest room pair
-  let si = 0, ei = 1, far = -1;
-  for (let a = 0; a < rooms.length; a++) for (let b = 0; b < rooms.length; b++) {
-    if (a === b) continue;
-    const d = Math.abs(rooms[a].cx - rooms[b].cx) + Math.abs(rooms[a].cz - rooms[b].cz);
-    if (d > far) { far = d; si = a; ei = b; }
+  // ---------------- the gate (X) stands in the arena; you spawn in the hall farthest from it
+  const ei = 0;
+  let si = 1, far = -1;
+  for (let a = 1; a < rooms.length; a++) {
+    const d = Math.abs(rooms[a].cx - rooms[ei].cx) + Math.abs(rooms[a].cz - rooms[ei].cz);
+    if (d > far) { far = d; si = a; }
   }
 
   // ---------------- corridors: randomized Prim spanning tree + loops
   // two cells wide: room to strafe, dodge and be flanked instead of mowing a single-file line
-  const open_cell = (x, z) => { if (x > 0 && z > 0 && x < W - 1 && z < H - 1) g[z][x] = '.'; };
+  const corr = new Uint8Array(W * H);
+  const open_cell = (x, z) => { if (x > 0 && z > 0 && x < W - 1 && z < H - 1) { g[z][x] = '.'; corr[key(x, z)] = 1; } };
   const carve_h = (x1, x2, z) => { for (let x = Math.min(x1, x2); x <= Math.max(x1, x2) + 1; x++) { open_cell(x, z); open_cell(x, z + 1); } };
   const carve_v = (z1, z2, x) => { for (let z = Math.min(z1, z2); z <= Math.max(z1, z2) + 1; z++) { open_cell(x, z); open_cell(x + 1, z); } };
   const carve_l = (a, b) => {
@@ -185,6 +209,56 @@ function try_generate(index, seed) {
     lk(a, b);
   }
 
+  // ---------------- room shapes: cut corners, L and cross plans, colonnades, side alcoves.
+  // Corridor cells are never filled, and any cut that would strand floor is undone.
+  const alcoves = [];
+  {
+    const connected = () => {
+      let n = 0; for (const r of g) for (const c of r) if (c !== '#') n++;
+      return flood_reach(g, [rooms[ei].cx, rooms[ei].cz]).count === n;
+    };
+    const fill = (list) => {
+      const did = list.filter(([x, z]) => g[z][x] === '.' && !corr[key(x, z)]);
+      for (const [x, z] of did) g[z][x] = '#';
+      if (!connected()) for (const [x, z] of did) g[z][x] = '.';
+    };
+    const block = (x0, z0, w, h) => { const o = []; for (let z = z0; z < z0 + h; z++) for (let x = x0; x < x0 + w; x++) o.push([x, z]); return o; };
+    rooms.forEach((r, i) => {
+      if (i !== ei) {
+        const roll = rnd(), x9 = r.x + r.w - 1, z9 = r.z + r.h - 1;
+        const corners = [[r.x, r.z, 1, 1], [x9, r.z, -1, 1], [r.x, z9, 1, -1], [x9, z9, -1, -1]];
+        if (roll < 0.2) {
+          for (const [x, z, sx, sz] of corners) fill(r.w > 6 && r.h > 5 ? [[x, z], [x + sx, z], [x, z + sz]] : [[x, z]]);
+        } else if (roll < 0.36) {
+          const [x, z, sx, sz] = pick(corners), w = Math.max(1, (r.w >> 1) - 1), h = Math.max(1, (r.h >> 1) - 1);
+          fill(block(sx > 0 ? x : x - w + 1, sz > 0 ? z : z - h + 1, w, h));
+        } else if (roll < 0.5 && r.w > 6) {
+          for (const [x, z, sx] of corners) fill([[x, z], [x + sx, z]]);
+        } else if (roll < 0.64 && r.w > 6 && r.h > 4) {
+          for (let x = r.x + 1; x < x9; x += 2) for (const z of [r.z + 1, z9 - 1]) fill([[x, z]]);
+        }
+      }
+      // alcoves: shallow pockets behind the wall line, for ambush and loot
+      if (rnd() < 0.55) for (let t = 0; t < 14; t++) {
+        const [dx, dz] = pick(WALKABLE_4), w = 1 + ri(2);
+        const x = dx ? (dx > 0 ? r.x + r.w : r.x - 1) : r.x + 1 + ri(Math.max(1, r.w - 2 - w)), z = dz ? (dz > 0 ? r.z + r.h : r.z - 1) : r.z + 1 + ri(Math.max(1, r.h - 2 - w));
+        const list = []; for (let k = 0; k < w; k++) list.push([dx ? x : x + k, dz ? z : z + k]);
+        const clear = list.every(([cx, cz]) => {
+          for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) {
+            const nx = cx + ox, nz = cz + oz;
+            if (nx < 0 || nz < 0 || nx >= W || nz >= H) return false;
+            // solid all round, except on the side that faces the hall
+            if (ox * dx + oz * dz >= 0 && g[nz][nx] !== '#') return false;
+          }
+          return cx > 0 && cz > 0 && cx < W - 1 && cz < H - 1 && g[cz - dz][cx - dx] === '.';
+        });
+        if (!clear) continue;
+        for (const [cx, cz] of list) { g[cz][cx] = '.'; if (i !== ei) alcoves.push({ x: cx, z: cz, h: 0 }); }
+        break;
+      }
+    });
+  }
+
   // ---------------- P, X, Z
   const interior = (r, x, z) => x > r.x && x < r.x + r.w - 1 && z > r.z && z < r.z + r.h - 1;
   const room_at = (x, z) => rooms.find((r) => x >= r.x && x < r.x + r.w && z >= r.z && z < r.z + r.h) || null;
@@ -209,6 +283,7 @@ function try_generate(index, seed) {
   g[Z.z][Z.x] = 'Z';
 
   const reserved = new Set([key(P.x, P.z), key(X.x, X.z), key(Z.x, Z.z)]);
+  const near_wall = (x, z) => WALKABLE_4.some(([dx, dz]) => g[z + dz][x + dx] === '#');
 
   // ---------------- pillars: single wall cells inside rooms, off the corridor cross
   const pillar_rooms = shuffle(rooms.map((_, i) => i).filter((i) => i !== si && i !== ei && i !== zi));
@@ -235,7 +310,16 @@ function try_generate(index, seed) {
     }
   }
 
-  const walkable = (x, z) => g[z][x] !== '#';
+  // ---------------- the gate arena: cover and jump pads laid out in mirror symmetry around the gate
+  {
+    const r = rooms[ei], dx = 2 + ri(2), plan = ri(4);
+    const mirror = (ox, oz) => [[X.x - ox, X.z - oz], [X.x + ox + 1, X.z - oz], [X.x - ox, X.z + oz + 1], [X.x + ox + 1, X.z + oz + 1]].filter(([x, z]) => interior(r, x, z) && g[z][x] === '.');
+    const cover = mirror(dx, 2);
+    const use = plan === 0 ? cover : plan === 1 ? [cover[0], cover[3]] : plan === 2 ? [cover[1], cover[2]] : [];
+    for (const c of use) if (c) { g[c[1]][c[0]] = '#'; reserved.add(key(c[0], c[1])); }
+    const pads = mirror(dx + 1, 1).filter(([x, z]) => !near_wall(x, z));
+    for (const c of rnd() < 0.5 ? [pads[0], pads[3]] : [pads[1], pads[2]]) if (c) { g[c[1]][c[0]] = '^'; reserved.add(key(c[0], c[1])); }
+  }
 
   // can every dry floor cell be reached from the spawn without stepping in lava?
   function dry_connected() {
@@ -308,7 +392,7 @@ function try_generate(index, seed) {
   }
   function place(ch, pred, fallback_ok = true) {
     let list = cells(pred);
-    if (!list.length && fallback_ok) list = cells(null);
+    if (!list.length && fallback_ok) list = cells(ch === 'H' ? (x, z) => room_at(x, z) !== rooms[ei] : null);
     if (!list.length) return null;
     const c = pick(list);
     g[c.z][c.x] = ch;
@@ -346,9 +430,12 @@ function try_generate(index, seed) {
     }
   }
 
-  // ---------------- vents: spread across distinct rooms, away from the spawn and the lockdown core
+  // ---------------- jump pads out in the halls
+  for (let k = 0, n = 2 + ri(3); k < n; k++) place('^', (x, z) => cd({ x, z }) >= 5 && room_inner(x, z) && room_at(x, z) !== rooms[ei] && !near_wall(x, z) && !near_reserved(x, z, 1), false);
+
+  // ---------------- vents: spread across distinct rooms, away from the spawn, the lockdown core and the gate arena
   {
-    const vrooms = shuffle(rooms.map((_, i) => i).filter((i) => i !== si && i !== zi));
+    const vrooms = shuffle(rooms.map((_, i) => i).filter((i) => i !== si && i !== zi && i !== ei));
     let placed_v = 0;
     for (let k = 0; k < vrooms.length && placed_v < spec.vents; k++) {
       const r = rooms[vrooms[k]];
@@ -360,7 +447,7 @@ function try_generate(index, seed) {
     }
     // top up in any open room if distinct-room placement ran out
     while (placed_v < spec.vents) {
-      const c = place('H', (x, z) => cd({ x, z }) >= 10 && room_inner(x, z) && !near_reserved(x, z, 1) && !near_char(x, z, 'Z'));
+      const c = place('H', (x, z) => cd({ x, z }) >= 8 && room_inner(x, z) && room_at(x, z) !== rooms[ei] && !near_reserved(x, z, 1) && !near_char(x, z, 'Z'));
       if (!c) throw gen_fail('vent placement');
       placed_v++;
     }
@@ -373,10 +460,19 @@ function try_generate(index, seed) {
 
   // ---------------- hostiles: one boss per room, the rest round-robin across rooms so the rush comes from every angle
   const bossRooms = [];
-  const hostile_rooms = shuffle(rooms.map((_, i) => i).filter((i) => i !== si));
+  const hostile_rooms = shuffle(rooms.map((_, i) => i).filter((i) => i !== si && i !== ei)); // the arena stays empty until its keeper rises
   const room_cells = (ri, pred) => cells((x, z) => room_at(x, z) === rooms[ri] && pred(x, z));
   const roster = [];
-  for (const [t, n] of Object.entries(spec.enemies)) for (let k = 0; k < n; k++) roster.push(t);
+  // the sector's threat budget, spent through this seed's theme: same danger, different company
+  const theme = index === 0 ? pick(THEMES.filter((t) => t.id === 'mixed' || t.id === 'horde' || t.id === 'choir')) : pick(THEMES);
+  {
+    const types = Object.keys(spec.enemies).filter((t) => t !== 't');
+    let budget = types.reduce((a, t) => a + THREAT[t] * spec.enemies[t], 0) * (0.94 + rnd() * 0.18);
+    const wt = types.map((t) => spec.enemies[t] * (theme.mul[t] || 1)), sum = wt.reduce((a, b) => a + b, 0);
+    for (const t of types) { roster.push(t); budget -= THREAT[t]; } // at least one of each
+    while (budget > 0) { let r = rnd() * sum, k = 0; while (k < wt.length - 1 && (r -= wt[k]) > 0) k++; roster.push(types[k]); budget -= THREAT[types[k]]; }
+    for (let k = 0; k < spec.enemies.t; k++) roster.push('t');
+  }
   shuffle(roster);
   // tyrants first so each gets its own hall
   roster.sort((a, b) => (a === 't' ? -1 : 0) - (b === 't' ? -1 : 0));
@@ -427,7 +523,9 @@ function try_generate(index, seed) {
       }
     }
     if (!c) {
-      c = place(t, (x, z) => cd({ x, z }) >= 8 && any_room(x, z) && !near_reserved(x, z, 1));
+      const out = (x, z) => cd({ x, z }) >= 8 && room_at(x, z) !== rooms[ei];
+      c = place(t, (x, z) => out(x, z) && any_room(x, z) && !near_reserved(x, z, 1), false)
+        || place(t, (x, z) => out(x, z) && (t !== 't' || any_room(x, z)), false);
       if (c && t === 't' && bossRooms.length === 0) {
         const r = room_at(c.x, c.z);
         bossRooms.push(r ? { x: r.x, z: r.z, w: r.w, h: r.h } : null);
@@ -462,7 +560,7 @@ function try_generate(index, seed) {
   const ht = []; for (let z = 0; z < H; z++) ht.push(new Array(W).fill(0));
   {
     const raisable = (x, z) => '.+maAKsRCuSVLJNeibhw'.includes(g[z][x]);
-    const order = shuffle(rooms.map((_, i) => i).filter((i) => i !== si));
+    const order = shuffle(rooms.map((_, i) => i).filter((i) => i !== si && i !== ei));
     let left = Math.ceil(order.length * 0.75), towers = index === 0 ? 1 : 3;
     for (const i of order) {
       if (left <= 0) break;
@@ -501,7 +599,8 @@ function try_generate(index, seed) {
       else if (!ht[z][x] && 'maRCSVLJN'.includes(g[z][x])) low.push({ x, z });
     }
     shuffle(tops).sort((a, b) => b.h - a.h); shuffle(low);
-    for (let k = 0; k < Math.min(4, tops.length, low.length); k++) { g[tops[k].z][tops[k].x] = g[low[k].z][low[k].x]; g[low[k].z][low[k].x] = '.'; }
+    tops.splice(3, 0, ...alcoves.filter((c) => g[c.z][c.x] === '.' && !ht[c.z][c.x]).slice(0, 2));
+    for (let k = 0; k < Math.min(5, tops.length, low.length); k++) { g[tops[k].z][tops[k].x] = g[low[k].z][low[k].x]; g[low[k].z][low[k].x] = '.'; }
   }
 
   // ---------------- sanity: one connected walkable region from P
@@ -515,7 +614,7 @@ function try_generate(index, seed) {
   for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
     if (g[z][x] === '#' && rnd() < spec.matB) g[z][x] = 'B';
   }
-  return { rows: g.map((r) => r.join('')), bossRooms: bossRooms.filter(Boolean), heights: ht.map((r) => r.join('')), rooms: rooms.map((r) => ({ x: r.x, z: r.z, w: r.w, h: r.h })) };
+  return { rows: g.map((r) => r.join('')), bossRooms: bossRooms.filter(Boolean), heights: ht.map((r) => r.join('')), rooms: rooms.map((r) => ({ x: r.x, z: r.z, w: r.w, h: r.h })), theme, layout: layout.id, arena: { x: rooms[ei].x, z: rooms[ei].z, w: rooms[ei].w, h: rooms[ei].h } };
 }
 
 // Public entry: retries a few seeds if a layout fails sanity (rare).
@@ -533,7 +632,14 @@ export function generate_level(index, base, seed) {
     }
   }
   if (!gen) throw lastErr || new Error('gen: failed');
-  const out = { ...base, wallH: base.wallH + 1.2, heights: gen.heights, rooms: gen.rooms, rows: gen.rows, boss_rooms: gen.bossRooms, seed: seed >>> 0, gen_seed: seed2 };
+  // surface dressing: the main wall keeps the sector's identity, the accents and light drift per seed
+  const rnd = mulberry32(hash_str(seed2 + ':dress')), one = (a) => a[Math.floor(rnd() * a.length)];
+  const dress = {
+    B: rnd() < 0.55 ? one(['brick', 'metal', 'flesh', 'rune', 'obsidian', 'tech']) : null,
+    floor: rnd() < 0.35 ? one(['stone', 'metal', 'ash', 'grate']) : null,
+    hue: (rnd() - 0.5) * 0.09, light: 0.94 + rnd() * 0.14,
+  };
+  const out = { ...base, dress, theme: gen.theme, layout: gen.layout, arena: gen.arena, wallH: base.wallH + 1.2, heights: gen.heights, rooms: gen.rooms, rows: gen.rows, boss_rooms: gen.bossRooms, seed: seed >>> 0, gen_seed: seed2 };
   return out;
 }
 

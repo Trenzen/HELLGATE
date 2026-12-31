@@ -562,6 +562,46 @@ function warden_corpse() {
 }
 
 // ============================================================ pickup icons
+// VOID SERAPH: six ragged wings folded round a single burning eye
+function seraph_frame(mode) {
+  const c = make_canvas(132, 122), g = c.getContext('2d'), attack = mode === 'attack', f = mode === 'walkB' ? 1 : 0, cx = 66, cy = 60;
+  const D = '#120a1e', M = '#2a1744', L = '#4d2b7a', H = '#8a5fd0', V = '#b06bff', W = '#f3e4ff', G1 = '#d9b45a', G2 = '#fff0b0';
+  // halo of blades
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2 + f * 0.1, r1 = 40, r2 = i % 2 ? 50 : 57; poly(g, [[cx + Math.cos(a - 0.06) * r1, cy - 14 + Math.sin(a - 0.06) * r1], [cx + Math.cos(a) * r2, cy - 14 + Math.sin(a) * r2], [cx + Math.cos(a + 0.06) * r1, cy - 14 + Math.sin(a + 0.06) * r1]], i % 2 ? G1 : G2); }
+  g.strokeStyle = OUT; g.lineWidth = 6; g.beginPath(); g.arc(cx, cy - 14, 38, 0, 7); g.stroke(); g.strokeStyle = G1; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy - 14, 38, 0, 7); g.stroke();
+  // wings: three pairs, layered feathers
+  const wings = attack ? [[-1.05, 62], [-0.25, 64], [0.6, 56]] : [[-0.8 + f * 0.16, 60], [-0.05 + f * 0.12, 62], [0.75 - f * 0.12, 54]];
+  for (const s of [-1, 1]) for (const [ang, len] of wings.slice().reverse()) {
+    const ax = Math.cos(ang) * s, ay = Math.sin(ang), px = -ay * s, py = ax * s;
+    for (let k = 5; k >= 0; k--) {
+      const t = 0.34 + k * 0.13, x0 = cx + ax * len * t * 0.8, y0 = cy + ay * len * t * 0.8, l = 27 - k * 2.4, tx = x0 + ax * l * 0.62 + px * l * 0.62, ty = y0 + ay * l * 0.62 + py * l * 0.62 + 5;
+      poly(g, [[x0 - ax * 6, y0 - ay * 6 - 2], [x0 + ax * 6, y0 + ay * 6 - 2], [tx + 2, ty + 2], [tx - 3, ty + 1]], OUT);
+      poly(g, [[x0 - ax * 4, y0 - ay * 4], [x0 + ax * 4, y0 + ay * 4], [tx, ty]], k % 2 ? M : L); poly(g, [[x0 + ax * 1, y0 + ay * 1], [x0 + ax * 4, y0 + ay * 4], [tx, ty]], k % 2 ? L : H);
+    }
+    curve(g, [[cx + ax * 12, cy + ay * 12], [cx + ax * len * 0.55, cy + ay * len * 0.55 - 3], [cx + ax * len * 0.88, cy + ay * len * 0.88]], 4.5, '#6a4aa0', OUT);
+  }
+  // robe tapering to nothing
+  poly(g, [[cx - 19, cy + 6], [cx + 19, cy + 6], [cx + 11, cy + 38], [cx + 5, cy + 48 + f * 4], [cx, cy + 40], [cx - 6, cy + 54 - f * 4], [cx - 12, cy + 36]], OUT);
+  poly(g, [[cx - 16, cy + 8], [cx + 16, cy + 8], [cx + 9, cy + 36], [cx + 4, cy + 44], [cx, cy + 37], [cx - 6, cy + 49], [cx - 10, cy + 34]], D);
+  poly(g, [[cx - 5, cy + 10], [cx + 5, cy + 10], [cx + 2, cy + 36], [cx - 3, cy + 38]], M);
+  // the eye
+  oell(g, cx, cy - 4, 23, 21, M, OUT, 3); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; curve(g, [[cx + Math.cos(a) * 22, cy - 4 + Math.sin(a) * 20], [cx + Math.cos(a) * 15, cy - 4 + Math.sin(a) * 13]], 2, G1); }
+  poly(g, [[cx - 19, cy - 4], [cx, cy - 4 - (attack ? 17 : 11)], [cx + 19, cy - 4], [cx, cy - 4 + (attack ? 17 : 11)]], '#0a0512');
+  glow_ball(g, cx, cy - 4, attack ? 14 : 10, [V, '#d59bff', W, '#ffffff']);
+  r(g, cx - 1, cy - 4 - (attack ? 12 : 8), 3, attack ? 24 : 16, '#1a0830');
+  // crown shard
+  poly(g, [[cx - 7, cy - 26], [cx, cy - 46], [cx + 7, cy - 26], [cx, cy - 22]], OUT); poly(g, [[cx - 5, cy - 27], [cx, cy - 42], [cx + 5, cy - 27], [cx, cy - 24]], G2); poly(g, [[cx, cy - 42], [cx + 5, cy - 27], [cx, cy - 24]], G1);
+  return c;
+}
+function seraph_corpse() {
+  const c = make_canvas(118, 56), g = c.getContext('2d');
+  ell(g, 59, 44, 54, 10, 'rgba(70,20,120,0.6)');
+  for (const s of [-1, 1]) for (let i = 0; i < 7; i++) { const x = 59 + s * (12 + i * 6); poly(g, [[x, 34], [x + s * 6, 30], [x + s * 12, 48 - (i % 3) * 3]], OUT); poly(g, [[x + s, 35], [x + s * 6, 32], [x + s * 10, 45 - (i % 3) * 3]], i % 2 ? '#2a1744' : '#4d2b7a'); }
+  oell(g, 59, 36, 17, 11, '#2a1744'); poly(g, [[46, 36], [59, 31], [72, 36], [59, 41]], '#0a0512'); r(g, 52, 35, 14, 2, '#8a5fd0');
+  g.strokeStyle = '#d9b45a'; g.lineWidth = 3; g.beginPath(); g.arc(24, 38, 13, 0.4, 3.6); g.stroke(); g.beginPath(); g.arc(92, 40, 12, 3, 5.8); g.stroke();
+  return c;
+}
+
 function icon_medkit(big) {
   const c = make_canvas(32, 32), g = c.getContext('2d');
   // glow halo
@@ -731,6 +771,18 @@ function weapon_icon(kind) {
     r(g, -7, -6, 27, 4, OUT); r(g, -6, -5, 25, 2, '#a8c2b5'); r(g, -7, 2, 27, 4, OUT); r(g, -6, 3, 25, 2, '#6f867b');
     r(g, -6, -2, 25, 4, '#0c3a1e'); r(g, -5, -1, 24, 2, '#9dffb0');
     for (let i = 0; i < 4; i++) r(g, -3 + i * 6, -7, 2, 14, '#26302c');
+    g.restore();
+  } else if (kind === 'R') {
+    // ripper
+    g.save(); g.translate(20, 17); g.rotate(-0.2);
+    r(g, -19, -3, 11, 8, OUT); r(g, -18, -2, 9, 5, '#4a5560'); r(g, -9, -6, 17, 11, OUT); r(g, -8, -5, 15, 8, '#5b6772'); r(g, -8, -5, 15, 2, '#a5b3bf');
+    r(g, 7, -4, 13, 5, OUT); r(g, 8, -3, 11, 2, '#8c99a5'); r(g, 17, -6, 2, 4, '#2e353d'); r(g, -4, 4, 6, 9, OUT); r(g, -3, 4, 4, 8, '#c28a2c'); r(g, -5, -2, 6, 2, '#ffb03a');
+    g.restore();
+  } else if (kind === 'T') {
+    // thumper
+    g.save(); g.translate(20, 17); g.rotate(-0.15);
+    r(g, -19, -6, 36, 12, OUT); r(g, -18, -5, 34, 9, '#4b5a3a'); r(g, -18, -5, 34, 2, '#8a9c68'); r(g, 13, -8, 7, 16, OUT); r(g, 14, -7, 5, 14, '#6d7a56'); r(g, 18, -5, 2, 10, '#050607');
+    r(g, -8, -5, 3, 9, '#e0562a'); r(g, -6, 5, 5, 8, OUT); r(g, -5, 5, 3, 7, '#7a4327');
     g.restore();
   } else if (kind === 'B') {
     // hellbouncer
@@ -904,6 +956,7 @@ export function build_enemy_art() {
     brute: { frames: frame_set(brute_frame), corpse: sprite_tex(brute_corpse()) },
     tyrant: { frames: frame_set(tyrant_frame), corpse: sprite_tex(tyrant_corpse()) },
     warden: { frames: frame_set(warden_frame), corpse: sprite_tex(warden_corpse()) },
+    seraph: { frames: frame_set(seraph_frame), corpse: sprite_tex(seraph_corpse()) },
     hound: { frames: frame_set(hound_frame), corpse: sprite_tex(hound_corpse()) },
     wisp: { frames: frame_set(wisp_frame), corpse: sprite_tex(wisp_corpse()) },
   };
@@ -920,6 +973,8 @@ export function build_pickup_art() {
     shells: { tex: mk(icon_shells()), w: 1.45 },
     rockets: { tex: mk(icon_rockets()), w: 1.7 },
     cells: { tex: mk(icon_cells()), w: 1.6 },
+    ripper: { tex: mk(weapon_icon('R')), w: 2.2 },
+    thumper: { tex: mk(weapon_icon('T')), w: 2.3 },
     scattergun: { tex: mk(weapon_icon('S')), w: 2.2 },
     vulcan: { tex: mk(weapon_icon('V')), w: 2.3 },
     nova: { tex: mk(weapon_icon('N')), w: 2.4 },

@@ -52,6 +52,14 @@ const TRACKS = [
     bass: [12, 0, 11, 0, 10, 0, 9, 0, 8, 0, 7, 0, 6, 5, 4, 3, 12, 0, 11, 0, 10, 0, 9, 0, 8, 7, 6, 5, 4, 3, 2, 1],
     stab: { 0: 12, 8: 8, 16: 12, 20: 6, 24: 0 },
   },
+  {
+    // GATEKEEPER — half-time stomp under a rising minor-second siren
+    bpm: 200,
+    kick: [0, 1, 2, 3, 6, 7, 8, 10, 11, 14, 16, 17, 18, 19, 22, 23, 24, 26, 28, 29, 30, 31],
+    snare: [8, 24, 31],
+    bass: [0, 0, 0, 0, null, 0, 0, 1, 0, 0, null, 0, 6, 5, 1, 0, 0, 0, 0, 0, null, 0, 0, 1, 0, 0, null, 3, 8, 7, 6, 1],
+    stab: { 0: 12, 6: 13, 12: 12, 16: 12, 22: 13, 28: 18 },
+  },
 ];
 
 export class AudioEngine {
@@ -345,6 +353,10 @@ const SFX = {
     a._tone('sawtooth', 74, 118, 0.8, 0.5 * v, { lp: 700, glide: 0.5, delay: 0.1 });
     a._tone('square', 37, 52, 0.85, 0.35 * v, { lp: 260, delay: 0.1 });
     a._noise_hit(0.6, 0.3 * v, { f0: 260, f1: 640, type: 'bandpass', q: 1.6, delay: 0.12 });
+  },
+  seraph_roar(a, v) {
+    for (const [f, d] of [[311, 0], [330, 0.02], [466, 0.05], [622, 0.08]]) a._tone('sawtooth', f, f * 0.5, 1.1, 0.16 * v, { lp: 2200, glide: 0.9, delay: d, a: 0.12 });
+    a._tone('sine', 58, 41, 1.1, 0.7 * v); a._noise_hit(0.9, 0.25 * v, { f0: 3200, f1: 500, type: 'bandpass', q: 3 });
   },
   slam(a, v, p = 1) {
     a._tone('sine', 120 * p, 24, 0.5, 1.0 * v);

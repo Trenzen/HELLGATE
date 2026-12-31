@@ -1,8 +1,9 @@
-import { generate_level, level_seed, SECTOR_SPECS } from '../src/gen.js';
+import { generate_level, level_seed, SECTOR_SPECS, BOSS_COUNTS } from '../src/gen.js';
 import { LEVELS, WALL_CHARS } from '../src/levels.js';
 
 const N = Number(process.argv[2] || 60);
 let bad = 0;
+const themes = {}, layouts = {};
 const t0 = Date.now();
 for (let li = 0; li < LEVELS.length; li++) {
   const sums = {};
@@ -34,9 +35,18 @@ for (let li = 0; li < LEVELS.length; li++) {
     for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
       const hh = Number(lv.heights[z][x]); if (!hh) continue;
       sums.raised = (sums.raised || 0) + 1;
-      if ('PXZHot~#B'.includes(rows[z][x])) { console.log('RAISED', li, k, rows[z][x]); bad++; }
+      if ('PXZHot~^#B'.includes(rows[z][x])) { console.log('RAISED', li, k, rows[z][x]); bad++; }
       if (hh === 3 && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => lv.heights[z + dz][x + dx] === '2')) { console.log('TOWER', li, k); bad++; }
     }
+    // the gate arena: big enough to fight in, holds the gate, nothing hostile waits in it, and no raised ground
+    const a = lv.arena;
+    if (!a || a.w < 10 || a.h < 7) { console.log('ARENA SIZE', li, k); bad++; }
+    for (let z = a.z; z < a.z + a.h; z++) for (let x = a.x; x < a.x + a.w; x++) {
+      if ('eibthwHZP'.includes(rows[z][x]) || lv.heights[z][x] !== '0') { console.log('ARENA', li, k, rows[z][x]); bad++; }
+    }
+    if (X[0][0] < a.x + 2 || X[0][0] > a.x + a.w - 3 || X[0][1] < a.z + 2 || X[0][1] > a.z + a.h - 3) { console.log('GATE POS', li, k); bad++; }
+    if ((c.t || 0) !== BOSS_COUNTS[li] - 1) { console.log('BOSSES', li, k, c.t); bad++; }
+    themes[lv.theme.id] = (themes[lv.theme.id] || 0) + 1; layouts[lv.layout] = (layouts[lv.layout] || 0) + 1;
     // BFS from P over non-wall
     const seen = new Set([P[0][1] * w + P[0][0]]);
     const q = [P[0]];
@@ -63,12 +73,13 @@ for (let li = 0; li < LEVELS.length; li++) {
     if (k === 0) sample = rows;
   }
   const avg = {};
-  for (const ch of ['e', 'i', 'b', 't', 'h', '~', 'o', 'H', 'S', 'V', 'L', 'R', 'C', 'A', 'm', 'a', '+', 's', 'K', 'w']) avg[ch] = +((sums[ch] || 0) / N).toFixed(1);
+  for (const ch of ['e', 'i', 'b', 't', 'h', '~', 'o', 'H', 'S', 'V', 'L', 'R', 'C', 'A', 'm', 'a', '+', 's', 'K', 'w', '^']) avg[ch] = +((sums[ch] || 0) / N).toFixed(1);
   console.log(`[${li}] ${LEVELS[li].name}: enemies ${minE}-${maxE}, minOpen ${minArea}, retreated ${retreated}/${N}, avg ${JSON.stringify(avg)}, lavaDelta ${sums.lavaDelta || 0}, raised ${((sums.raised || 0) / N).toFixed(1)}`);
   if (process.argv.includes('--show') && li === Number(process.argv[process.argv.indexOf('--show') + 1] || 0)) {
     console.log(sample.join('\n'));
   }
 }
+console.log('themes', JSON.stringify(themes), 'layouts', JSON.stringify(layouts));
 console.log('BAD', bad, 'ms', Date.now() - t0);
 process.exit(bad ? 1 : 0);
 

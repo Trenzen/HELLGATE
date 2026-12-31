@@ -474,3 +474,54 @@ kbd {
   .hall-cols { grid-template-columns: 1fr; }
   .mode-btn { font-size: 18px; min-width: 130px; }
 }
+
+/* ---------------- objective, gate marker, descend ring ---------------- */
+#objective { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); font-family: 'Press Start 2P'; font-size: 10px; letter-spacing: 2px; color: #ffe2b0; background: rgba(14,7,5,.62); border-bottom: 2px solid var(--amber); padding: 9px 16px; text-shadow: 0 2px 0 #000; white-space: nowrap; }
+#objective.new { animation: objNew .5s ease-out; }
+@keyframes objNew { from { transform: translateX(-50%) scale(1.35); color: #fff; } }
+#waypoint { position: absolute; left: 0; top: 0; text-align: center; color: #ffb030; transition: opacity .2s; }
+#waypoint i { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border: 3px solid currentColor; transform: rotate(45deg); box-shadow: 0 0 12px currentColor, inset 0 0 6px currentColor; }
+#waypoint span { position: absolute; left: -40px; width: 80px; top: 18px; font-family: 'Press Start 2P'; font-size: 8px; text-shadow: 0 2px 0 #000; }
+#waypoint.open { color: #50ff90; }
+#descend { position: absolute; left: 50%; top: 62%; transform: translate(-50%, -50%); opacity: 0; transition: opacity .12s; text-align: center; }
+#descend.on { opacity: 1; }
+#descend i { display: block; width: 64px; height: 64px; margin: 0 auto 8px; border-radius: 50%; background: conic-gradient(#50ff90 calc(var(--k, 0) * 360deg), rgba(10,30,16,.6) 0); -webkit-mask: radial-gradient(circle, transparent 23px, #000 24px); mask: radial-gradient(circle, transparent 23px, #000 24px); }
+#descend span { font-family: 'Press Start 2P'; font-size: 9px; color: #c8ffd8; text-shadow: 0 2px 0 #000; letter-spacing: 1px; }
+
+/* ---------------- gatekeeper ---------------- */
+.boss-track { position: relative; }
+.boss-track i { display: none; position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1px; background: #ffd9a0; box-shadow: 0 0 5px #000; }
+.poise-track { display: none; height: 5px; margin-top: 4px; background: #1c1405; border: 1px solid #6e5418; }
+#boss-poise { height: 100%; width: 0; background: linear-gradient(90deg, #c78a1a, #ffe070); transition: width .1s linear; }
+#bossbar.keeper { bottom: auto; top: 62px; width: min(820px, 64vw); }
+#bossbar.keeper #boss-name { font-family: 'Black Ops One'; font-size: 22px; letter-spacing: 3px; color: #ffd9b8; text-shadow: 0 2px 0 #5a1408, 0 0 18px rgba(255,70,20,.6); }
+#bossbar.keeper .boss-track { height: 18px; }
+#bossbar.keeper .boss-track i, #bossbar.keeper .poise-track { display: block; }
+#bossbar.guard #boss-fill { background: repeating-linear-gradient(45deg, #b8a890 0 8px, #8a7a66 8px 16px); }
+#bossbar.stagger .poise-track { border-color: #ffe070; box-shadow: 0 0 14px rgba(255,220,90,.8); }
+#bossbar.stagger #boss-fill { background: linear-gradient(#fff0a0, #ffb020 60%, #a85a08); }
+#bossintro { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
+#bossintro::before, #bossintro::after { content: ''; position: absolute; left: 0; right: 0; height: 11vh; background: #000; transition: transform .35s cubic-bezier(.2,.9,.3,1); }
+#bossintro::before { top: 0; transform: translateY(-100%); }
+#bossintro::after { bottom: 0; transform: translateY(100%); }
+#bossintro.on::before, #bossintro.on::after { transform: none; }
+.bi-card { position: absolute; left: 0; right: 0; top: 60%; text-align: center; opacity: 0; transform: translateX(-60px); transition: opacity .25s, transform .5s cubic-bezier(.1,.9,.2,1); }
+#bossintro.on .bi-card { opacity: 1; transform: none; transition-delay: .25s; }
+#bi-name { font-family: 'Black Ops One'; font-size: clamp(34px, 5.4vw, 80px); line-height: 1; color: #ffe6cc; text-shadow: 0 4px 0 #6e1609, 0 8px 0 #2c0905, 0 0 60px rgba(255,60,10,.8); }
+#bi-sub { margin-top: 14px; font-family: 'Press Start 2P'; font-size: 11px; letter-spacing: 3px; color: #ff9a5a; text-shadow: 0 2px 0 #000; }
+
+/* ---------------- damage numbers, gun card ---------------- */
+.dmgnum { position: absolute; left: 0; top: 0; font-family: 'Anton'; font-size: 20px; color: #ffe9c8; text-shadow: 0 2px 0 #000, 0 0 4px #000; will-change: transform; }
+.dmgnum.crit { color: #ffd84a; } .dmgnum.lucky { color: #ff6ad8; } .dmgnum.burn { color: #ff8a3a; }
+#gunlabel { --c: #fff; position: absolute; left: 50%; top: 57%; transform: translateX(-50%); min-width: 270px; max-width: 460px; padding: 12px 18px; background: rgba(12,7,8,.88); border: 2px solid var(--c); box-shadow: 0 0 22px -4px var(--c); text-align: center; }
+#gunlabel b { display: block; font-family: 'Black Ops One'; font-weight: 400; font-size: 21px; color: var(--c); }
+#gunlabel small { display: block; margin: 4px 0 8px; font-family: 'Press Start 2P'; font-size: 8px; letter-spacing: 1px; color: #cbb8a4; }
+#gunlabel span { display: block; font-size: 14px; line-height: 1.45; color: #ffe9d0; }
+#gunlabel em { display: block; margin-top: 9px; font-style: normal; font-size: 12px; color: #b8a594; }
+#hud[data-stage=fight] #tithe, #hud[data-stage=fight] #tithe-bar, #hud[data-stage=fight] #pressure-row, #hud[data-stage=open] #pressure-row { display: none; }
+#bossbar.keeper { width: min(760px, 52vw); }
+#hud[data-stage=fight] #objective { display: none; }
+#hud[data-stage=fight] #bossbar.keeper { top: 16px; }
+#hud[data-stage=fight] #levelinfo { visibility: hidden; }
+#gunlabel { left: auto; right: 26px; top: 34%; transform: none; max-width: 330px; }
+@media (max-width: 1250px) { #objective { top: 66px; font-size: 9px; padding: 7px 12px; } }

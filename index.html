@@ -9,7 +9,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=4a40f4fa79">
+<link rel="stylesheet" href="./styles.css?v=e8bc6ed087">
 </head>
 <body>
 <div id="app">
@@ -42,11 +42,17 @@
         <div id="score-row"><span class="lbl">SCORE</span><span id="score-num">000000</span><span id="slain-row">SLAIN <span id="kills-num">0</span>/<span id="kills-total">0</span></span></div>
       </div>
     </div>
+    <div id="objective" class="hidden"></div>
+    <div id="waypoint" class="hidden"><i></i><span id="way-text"></span></div>
+    <div id="descend"><i></i><span>HOLD TO DESCEND</span></div>
+    <div id="gunlabel" class="hidden"></div>
+    <div id="bossintro"><div class="bi-card"><div id="bi-name"></div><div id="bi-sub"></div></div></div>
     <div id="feed"></div>
     <div id="banner"><div id="banner-code"></div><div id="banner-name"></div><div id="banner-sub"></div></div>
     <div id="bossbar" class="hidden">
       <div id="boss-name">ASH TYRANT</div>
-      <div class="boss-track"><div id="boss-fill"></div></div>
+      <div class="boss-track"><div id="boss-fill"></div><i style="left:33%"></i><i style="left:66%"></i></div>
+      <div class="poise-track"><div id="boss-poise"></div></div>
     </div>
     <div id="lockhint" class="hidden">CLICK THE SCREEN TO CAPTURE YOUR MOUSE</div>
 
@@ -86,7 +92,7 @@
       <h1 class="logo">HELL<span>GATE</span></h1>
       <div class="tagline">RIP &nbsp;•&nbsp; CLEANSE &nbsp;•&nbsp; SURVIVE</div>
       <p class="blurb">Seven sectors. One gate that eats souls — and everything behind it wants you dead.<br>
-      Feed the gate its tithe, RIP the wounded to heal, chain kills to go <b>OVERCHARGE</b>.<br>
+      Feed the gate, kill its keeper, take its guns. RIP the wounded to heal, chain kills to go <b>OVERCHARGE</b>.<br>
       Stall, and Hell Pressure sends more. Or skip the map and let <b>ENDLESS</b> bury you.</p>
       <div id="mode-pick">
         <div class="diff-label">CHOOSE YOUR MODE</div>
@@ -125,6 +131,7 @@
           <div><kbd data-key="altfire">RMB</kbd></div><div>Fire SECONDARY weapon</div>
           <div><kbd data-key="w1">1</kbd><kbd data-key="w2">2</kbd><kbd data-key="w3">3</kbd></div><div>Pick primary — Ripper / Scattergun / Vulcan</div>
           <div><kbd data-key="cycle">Q</kbd> or wheel</div><div>Cycle secondary — Thumper / Nova Lance / Hellbouncer</div>
+          <div><kbd data-key="swap">R</kbd></div><div>Take the rolled gun you are standing at</div>
           <div><kbd data-key="rip">F</kbd></div><div>RIP — execute a wounded demon, heal, refill a dash, reset the cooldown</div>
           <div><kbd data-key="dash">SHIFT</kbd></div><div>Demon-dash — two charges, dodges fire while dashing</div>
           <div><kbd data-key="jump">SPACE</kbd></div><div>Jump</div>
@@ -140,12 +147,14 @@
           <label>Field of view <input type="range" id="set-fov" min="65" max="110" step="1" value="76"> <output id="out-fov"></output></label>
           <label>Gamepad look sensitivity <input type="range" id="set-pad-sens" min="0.4" max="2.5" step="0.05" value="1"> <output id="out-pad-sens">1.00</output></label>
           <label>Gamepad deadzone <input type="range" id="set-dead" min="0.05" max="0.35" step="0.01" value="0.18"> <output id="out-dead">0.18</output></label>
+          <label>Damage numbers <input type="checkbox" id="set-nums"></label>
+          <label>Glow and screen effects <input type="checkbox" id="set-glow"></label>
           <label>Invert Y (mouse + pad) <input type="checkbox" id="set-invert"></label>
         </div>
         <div class="bind-head"><span>KEY BINDINGS</span><button class="mini-btn btn-bind-reset">RESET</button></div>
         <div class="bind-list"></div>
         <p class="tip">Click a key, then press any key or mouse button. ESC cancels.</p>
-        <p class="tip">TIP: Every kill pays tithe. Fill the tithe bar to open the exit gate — then decide whether to leave or stay and chain for a higher rank. Stall and HELL PRESSURE overflows into a SURGE. Shoot barrels, RIP wounded demons, and never stop moving.</p>
+        <p class="tip">TIP: Every kill pays tithe. Fill the tithe bar to call the GATEKEEPER, then walk into the gate hall and kill it. Break its yellow bar to STAGGER it, then RIP it. The gate opens when it dies: stand in it to descend. Stall and HELL PRESSURE overflows into a SURGE. Shoot barrels, RIP wounded demons, and never stop moving.</p>
       </div>
       <div class="menu-foot">Everything here is original and generated in code — textures, demon sprites, weapon art, sound and soundtrack. Best in Chrome / Edge / Firefox with a mouse.</div>
     </div>
@@ -169,6 +178,8 @@
           <label>SFX volume <input type="range" id="set-sfx-2" min="0" max="1" step="0.05" value="0.9"> <output id="out-sfx-2">90%</output></label>
           <label>Screen shake <input type="range" id="set-shake-2" min="0" max="1.5" step="0.05" value="1"> <output id="out-shake-2"></output></label>
           <label>Field of view <input type="range" id="set-fov-2" min="65" max="110" step="1" value="76"> <output id="out-fov-2"></output></label>
+          <label>Damage numbers <input type="checkbox" id="set-nums-2"></label>
+          <label>Glow and screen effects <input type="checkbox" id="set-glow-2"></label>
         </div>
         <div class="bind-head"><span>KEY BINDINGS</span><button class="mini-btn btn-bind-reset">RESET</button></div>
         <div class="bind-list"></div>
@@ -196,7 +207,7 @@
   <!-- ============================== PACT ============================== -->
   <div id="pact" class="screen hidden">
     <div class="modal pact-modal">
-      <div class="kicker">ASCENDANT WAVE BROKEN</div>
+      <div class="kicker" id="pact-kicker">ASCENDANT WAVE BROKEN</div>
       <h2 class="modal-title pact-title">CLAIM A PACT</h2>
       <p class="pact-sub">The gate offers three. Take one — it stacks for the rest of the run.</p>
       <div id="pact-cards" class="pact-cards"></div>
@@ -238,7 +249,7 @@
     </div>
   </div>
 </div>
-<script src="./dist/game.js?v=4a40f4fa79"></script>
+<script src="./dist/game.js?v=e8bc6ed087"></script>
 <script>
 // GitHub Pages lets browsers reuse this page for 10 minutes. Ask the server for the current one, and if it carries
 // another version stamp, reload once. Only from the title screen, so a run is never interrupted.
