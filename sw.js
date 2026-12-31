@@ -1,6 +1,8 @@
-// HELLGATE service worker — precache the whole game so it installs and runs offline.
-// Bump CACHE when any precached file changes; the old cache is dropped on activate.
-const CACHE = 'hellgate-v3';
+// HELLGATE service worker — offline support without getting stuck on old builds.
+// Bump CACHE whenever a precached file changes. Network-first for everything
+// same-origin: a new deploy is picked up on the next load, cache only answers
+// when the network is down or slow.
+const CACHE = 'hellgate-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -34,20 +36,20 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  // cache-first for everything precached; network fallback fills the cache for anything else
+  // network-first: fetch fresh, refresh the cache in the background, fall back to cache offline
   e.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((hit) => {
-      if (hit) return hit;
-      return fetch(req).then((res) => {
-        if (res && res.ok && res.type === 'basic') {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
-        }
-        return res;
-      }).catch(() => {
+    fetch(req, { cache: 'no-cache' }).then((res) => {
+      if (res && res.ok && res.type === 'basic') {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(req, copy));
+      }
+      return res;
+    }).catch(() =>
+      caches.match(req, { ignoreSearch: true }).then((hit) => {
+        if (hit) return hit;
         if (req.mode === 'navigate') return caches.match('./index.html');
         return new Response('offline', { status: 503, statusText: 'offline' });
-      });
-    })
+      })
+    )
   );
 });
