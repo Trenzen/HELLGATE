@@ -84,11 +84,10 @@ export function build_murals(walls, tex) {
 export function sheet(base, n, seed, kind) {
   const S = 64, c = make_canvas(S * n, S * n), g = c.getContext('2d'), R = rng(seed); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) g.drawImage(base, x * S, y * S);
   const at = () => [24 + R() * (S * n - 48), 24 + R() * (S * n - 48)];
+  // almost nothing: cracks, and one old stain you are not sure about
   if (kind === 'floor') {
-    for (let i = 0; i < 5; i++) { const [x, y] = at(); splat(g, R, x, y, 7 + R() * 9); if (R() < 0.6) line(g, [[x, y], [x + (R() - 0.5) * 60, y + (R() - 0.5) * 60]], 5, 'rgba(84,10,7,.55)'); }
-    for (let i = 0; i < 5; i++) { const [x, y] = at(); for (let k = 0; k < 4; k++) { const a = R() * TAU, u = x + (R() - 0.5) * 16, v = y + (R() - 0.5) * 16; line(g, [[u, v], [u + Math.cos(a) * 9, v + Math.sin(a) * 9]], 4.4, OUT); line(g, [[u, v], [u + Math.cos(a) * 9, v + Math.sin(a) * 9]], 2.4, '#d9cba6'); } if (R() < 0.7) skull(g, x, y, 0.9, ['#efe3c4', '#bda97e'], null, g); }
-    const [x, y] = at(); ell(g, x, y, 21, 21, OUT); ell(g, x, y, 18.5, 18.5, '#38332f'); for (let i = -3; i < 4; i++) { const w = Math.sqrt(Math.max(0, 320 - (i * 5) ** 2)); g.fillStyle = OUT; g.fillRect(x - w, y + i * 5 - 1.5, w * 2, 3); } ell(g, x + 4, y + 3, 3, 1.4, '#ff4a1e'); ell(g, x + 11, y + 3, 3, 1.4, '#ff4a1e'); // a drain, and something in it
-    for (let i = 0; i < 7; i++) { let [u, v] = at(), a = R() * TAU; const p = []; for (let k = 0; k < 7; k++) { p.push([u, v]); a += (R() - 0.5) * 1.3; u += Math.cos(a) * 6; v += Math.sin(a) * 6; } line(g, p, 2.2, 'rgba(6,3,3,.8)'); }
-  } else for (let i = 0; i < 6; i++) { const [x, y] = at(); if (i % 2) { ell(g, x, y, 11, 8, OUT); ell(g, x, y, 8.6, 6, '#e8d9c4'); ell(g, x, y, 4, 4.4, '#b01e14'); ell(g, x, y, 1.2, 3.6, OUT); } else for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; poly(g, [[x + Math.cos(a - 0.3) * 6, y + Math.sin(a - 0.3) * 6], [x + Math.cos(a) * 17, y + Math.sin(a) * 17], [x + Math.cos(a + 0.3) * 6, y + Math.sin(a + 0.3) * 6]], k % 2 ? '#15100f' : '#3d3532'); } }
+    const [x, y] = at(); ell(g, x, y, 13, 9, 'rgba(38,8,7,.55)'); ell(g, x + 5, y + 3, 7, 5, 'rgba(30,5,5,.6)');
+    for (let i = 0; i < 4; i++) { let [u, v] = at(), a = R() * TAU; const p = []; for (let k = 0; k < 7; k++) { p.push([u, v]); a += (R() - 0.5) * 1.3; u += Math.cos(a) * 6; v += Math.sin(a) * 6; } line(g, p, 1.6, 'rgba(6,3,3,.6)'); }
+  }
   return c;
 }

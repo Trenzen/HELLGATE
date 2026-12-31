@@ -509,11 +509,12 @@ kbd {
 #bossintro::before, #bossintro::after { content: ''; position: absolute; left: 0; right: 0; height: 11vh; background: #000; transition: transform .35s cubic-bezier(.2,.9,.3,1); }
 #bossintro::before { top: 0; transform: translateY(-100%); }
 #bossintro::after { bottom: 0; transform: translateY(100%); }
-#bossintro.on::before, #bossintro.on::after { transform: none; }
+#bossintro.on::before, #bossintro.on::after, #bossintro.bars::before, #bossintro.bars::after { transform: none; }
+#bi-was { font-size: 19px; font-style: italic; letter-spacing: 2px; color: #b9cccc; margin-bottom: 12px; text-shadow: 0 0 10px #000, 0 2px 0 #000; }
 .bi-card { position: absolute; left: 0; right: 0; top: 60%; text-align: center; opacity: 0; transform: translateX(-60px); transition: opacity .25s, transform .5s cubic-bezier(.1,.9,.2,1); }
 #bossintro.on .bi-card { opacity: 1; transform: none; transition-delay: .25s; }
 #bi-name { font-family: 'Black Ops One'; font-size: clamp(34px, 5.4vw, 80px); line-height: 1; color: #ffe6cc; text-shadow: 0 4px 0 #6e1609, 0 8px 0 #2c0905, 0 0 60px rgba(255,60,10,.8); }
-#bi-sub { margin-top: 14px; font-family: 'Press Start 2P'; font-size: 11px; letter-spacing: 3px; color: #ff9a5a; text-shadow: 0 2px 0 #000; }
+#bi-sub { margin: 14px auto 0; max-width: 900px; padding: 0 20px; white-space: pre-line; line-height: 2; font-family: 'Press Start 2P'; font-size: 11px; letter-spacing: 3px; color: #ff9a5a; text-shadow: 0 2px 0 #000; }
 
 /* ---------------- damage numbers, gun card ---------------- */
 .dmgnum { position: absolute; left: 0; top: 0; font-family: 'Anton'; font-size: 20px; color: #ffe9c8; text-shadow: 0 2px 0 #000, 0 0 4px #000; will-change: transform; }
@@ -558,3 +559,41 @@ kbd {
 @media (max-width: 1250px) { #objective { top: 66px; font-size: 9px; padding: 7px 12px; } }
 .overlay *, .screen, .panel { scrollbar-color: #6b3420 #120a08; scrollbar-width: thin; }
 #menu .kicker { display: none; } #menu .diff-btn { padding-left: 14px; padding-right: 14px; } #menu .blurb { margin-top: 10px; }
+
+/* ---------------- v7: a quieter screen. What you need in a fight stays; the rest shows itself, then steps back */
+#feed { top: auto; bottom: 150px; gap: 4px; }
+.feed-item { background: none; border-left-width: 2px; font-size: 13px; padding: 3px 9px; opacity: .85; }
+#banner { top: 30%; }
+#banner.show { animation: bannerSlow 6s ease both; }
+@keyframes bannerSlow { 0% { opacity: 0; letter-spacing: 10px; } 22%, 72% { opacity: 1; } 100% { opacity: 0; letter-spacing: 0; } }
+#banner-name { font-size: clamp(34px, 4.4vw, 62px); letter-spacing: 6px; text-shadow: 0 3px 0 #2c0905, 0 0 60px rgba(0,0,0,.9); color: #cbbcab; }
+#banner-code { font-size: 10px; color: #a07a50; }
+#banner-sub { font-size: 18px; color: #b8a898; margin-top: 14px; letter-spacing: 1px; }
+#objective { background: none; border: 0; box-shadow: none; color: #cdb489; }
+#objective.new { animation: objQuiet 9s ease both; }
+@keyframes objQuiet { 0% { opacity: 0; } 6%, 60% { opacity: 1; } 100% { opacity: .22; } }
+#pressure-row:not(.hot) { opacity: .45; }
+.popup { font-size: 20px; }
+#whisper { position: absolute; left: 50%; bottom: 25%; width: min(680px, 78vw); transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity 1.1s; pointer-events: none; }
+#whisper.on { opacity: 1; transition-duration: .5s; }
+#whisper b { display: block; font: 400 9px 'Press Start 2P'; letter-spacing: 3px; color: #7f9a9e; margin-bottom: 10px; text-shadow: 0 0 8px #000, 0 2px 0 #000; }
+#whisper span { font-size: 20px; line-height: 1.45; font-style: italic; color: #d6e2e2; text-shadow: 0 0 10px #000, 0 0 4px #000, 0 2px 0 #000; }
+#hud.blindfold #whisper { display: block; }
+#hp-num { position: relative; }
+#hp-num::after { content: attr(data-rally); position: absolute; left: calc(100% + 6px); top: 4px; font-size: .42em; color: #ff9a6a; opacity: .95; }
+#pad-test { display: grid; grid-template-columns: auto auto 1fr; gap: 14px; align-items: center; margin: 10px 0 14px; font-size: 13px; color: #cdb9a4; }
+#pad-test canvas { width: 96px; height: 96px; background: #120a0a; border: 2px solid #5a2c1c; border-radius: 50%; }
+#pad-test p { margin: 0 0 8px; line-height: 1.5; }
+#feed { width: 290px; }
+.feed-item { font-size: 11px; line-height: 1.45; }
+#whisper { bottom: 31%; width: min(560px, 60vw); }
+#pad-test { margin: 4px 0 8px; }
+#pad-test canvas { width: 62px; height: 62px; }
+
+/* ---------------- v8: when a keeper comes in, everything else gets out of the way ---------------- */
+#hud > *, #weapon { transition: opacity .3s; }
+body.cine #hud > *:not(#whisper):not(#bossintro) { opacity: 0 !important; }
+body.cine #weapon { opacity: 0; }
+body.cine #whisper { bottom: 24%; }
+#bossintro.bars::after { content: 'JUMP TO SKIP'; font: 400 9px/11vh 'Press Start 2P'; letter-spacing: 2px; text-align: center; color: #57443c; }
+.bi-card { top: 56%; }

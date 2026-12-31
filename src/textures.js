@@ -811,6 +811,35 @@ function tex_shadow() {
   return c;
 }
 
+// Plain stone. Two cells wide so it does not repeat like wallpaper, and there is nothing on it to look at:
+// what stands in front of it is what matters. The old ornate tiles are kept for the odd panel.
+const PLAIN = { // colour, block width, block height, mortar, how rough
+  stone: [[92, 78, 66], 32, 16, 0.3, 16], brick: [[104, 44, 34], 16, 8, 0.32, 16], tech: [[62, 56, 60], 64, 32, 0.25, 7], metal: [[84, 78, 74], 42.667, 64, 0.22, 7],
+  flesh: [[92, 30, 30], 0, 0, 0, 20], rune: [[58, 48, 48], 42.667, 21.333, 0.24, 13], bone: [[134, 122, 102], 32, 21.333, 0.34, 13], toxic: [[58, 68, 54], 64, 42.667, 0.28, 12],
+  gold: [[76, 56, 36], 64, 64, 0.2, 9], obsidian: [[46, 38, 62], 0, 0, 0, 12],
+};
+function tex_plain(name, natural) {
+  const [col, bw, bh, mortar, rough] = PLAIN[name], S = 128, c = make_canvas(S, S), g = c.getContext('2d'), R = rng(name.length * 977 + col[0] * 31 + (natural ? 7 : 0));
+  // slow stains, tiling: a few waves that fit the sheet exactly
+  const wv = [...Array(7)].map(() => [1 + (R() * 4 | 0), 1 + (R() * 4 | 0), R() * 6.28, R() < 0.5 ? -1 : 1]), k = Math.PI * 2 / S;
+  const slow = (x, y) => wv.reduce((a, [p, q, o, s]) => a + Math.sin(x * p * k + s * y * q * k + o), 0) / 7;
+  const rock = natural || !bw, cells = rock ? [...Array(26)].map(() => [R() * S, R() * S, R()]) : null, tone = new Map();
+  const wrap = (a) => Math.min(Math.abs(a), S - Math.abs(a));
+  noise_fill(g, S, S, (x, y) => {
+    let v = 1 + slow(x, y) * 0.3, edge = 0, n = (R() - 0.5) * rough;
+    if (rock) { // broken faces
+      let a = 1e9, b = 1e9, q = 0; for (const [cx, cy, z] of cells) { const dx = wrap(x - cx), dy = wrap(y - cy) * 1.25, d = dx * dx + dy * dy; if (d < a) { b = a; a = d; q = z; } else if (d < b) b = d; }
+      const gap = Math.sqrt(b) - Math.sqrt(a); v *= 0.78 + q * 0.4; edge = gap < 1.5 ? 0.5 : gap < 3.2 ? 0.18 : 0;
+    } else {
+      const row = Math.floor(y / bh + 1e-3), ox = (row % 2) * bw / 2, bx = Math.floor(((x + ox) % S) / bw + 1e-3), id = row * 97 + bx; if (!tone.has(id)) tone.set(id, 0.82 + R() * 0.32); v *= tone.get(id);
+      const u = ((x + ox) % S) - bx * bw, q = y - row * bh; edge = u < 1.5 || q < 1.5 ? 1 - mortar : 0; if (!edge && (u < 2.8 || q < 2.8)) v *= 1.22; else if (!edge && (u > bw - 2 || q > bh - 2)) v *= 0.74;
+    }
+    v *= 1 - edge; return [col[0] * v + n, col[1] * v + n, col[2] * v + n];
+  });
+  cracks(g, R, rock ? 7 : 5, 'rgba(8,5,5,0.6)', 16);
+  return c;
+}
+
 // ---------------------------------------------------------------- build
 
 export function build_textures() {
@@ -829,7 +858,9 @@ export function build_textures() {
   const wall = {};
   for (const k of Object.keys(wall_canvases)) wall[k] = canvas_texture(wall_canvases[k]);
 
-  const murals = build_murals(wall_canvases, (c) => canvas_texture(c));
+  const plain_canvases = {}, plain = {}, cave = {};
+  for (const k of Object.keys(PLAIN)) { plain_canvases[k] = tex_plain(k, false); plain[k] = canvas_texture(plain_canvases[k]); cave[k] = canvas_texture(tex_plain(k, true)); }
+  const murals = build_murals(plain_canvases, (c) => canvas_texture(c));
   const grim = (c, kind, seed) => { const t = canvas_texture(sheet(c, 4, seed, kind)); t.userData.span = 4; return t; };
   const floor = {
     stone: grim(floor_stone(), 'floor', 522),
@@ -866,5 +897,5 @@ export function build_textures() {
     purple: canvas_texture(tex_glow('rgba(250,235,255,1)', 'rgba(180,80,255,0.65)'), { repeat: false, nearest: false }),
   };
   const shadow = canvas_texture(tex_shadow(), { repeat: false, nearest: false });
-  return { wall, murals, floor, ceil, lava, lava_variants, glow, shadow };
+  return { wall, plain, cave, murals, floor, ceil, lava, lava_variants, glow, shadow };
 }

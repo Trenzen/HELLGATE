@@ -69,7 +69,7 @@ export class BulletHoles {
   add(p, d, W, size, hex) {
     if (W.barrier) { const c = W.cell_of(p.x + d.x * 0.1, p.z + d.z * 0.1); if (W.in_bounds(c.cx, c.cz) && W.is_solid(c.cx, c.cz) && !'#B'.includes(W.rows[c.cz][c.cx])) return; }
     const floor = W.floor_at(p.x, p.z), n = this.v.set(0, 0, 0);
-    if (Math.abs(p.y - floor) < 0.12) n.y = 1; else if (p.y > W.wallH - 0.15) n.y = -1;
+    if (Math.abs(p.y - floor) < 0.12) n.y = 1; else if (p.y > W.ceil_at(p.x, p.z) - 0.15) n.y = -1;
     else {
       // which cell face did it land on: the one it is closest to
       const fx = (p.x - W.ox) / 4, fz = (p.z - W.oz) / 4;

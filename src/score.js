@@ -95,7 +95,7 @@ export const SCORE = {
   },
   // light that follows the drums: 0 at rest, up to 1.5 on the hit that opens a chorus
   _mark(t, k) { this._marks = (this._marks || []).filter((m) => m.t > t - 1.2); this._marks.push({ t, k }); },
-  pulse() { if (!this.ctx || !this._marks || !(this.intensity > 0)) return 0; let v = 0; const now = this.ctx.currentTime; for (const m of this._marks) if (m.t <= now) v = Math.max(v, m.k * Math.exp((m.t - now) * 7)); return v; },
+  pulse() { if (this._want && !this.noMusic) return this.loudness(); if (!this.ctx || !this._marks || !(this.intensity > 0)) return 0; let v = 0; const now = this.ctx.currentTime; for (const m of this._marks) if (m.t <= now) v = Math.max(v, m.k * Math.exp((m.t - now) * 7)); return v; },
   // ---- voices
   _osc(type, f, t, end, det = 0) { const o = this.ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.detune.value = det; o.start(t); o.stop(end); return o; },
   _amp(t, a, vol, hold, rel, wet = 0) { const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + a); g.gain.setValueAtTime(vol, t + Math.max(a, hold)); g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(a, hold) + rel); g.connect(this.musicBus); if (wet && this.hall) { const w = this.ctx.createGain(); w.gain.value = wet; g.connect(w); w.connect(this.hall); } return g; },

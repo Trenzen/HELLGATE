@@ -152,7 +152,7 @@ export function create_risk(api) {
   function on_die() {
     const D = load('hellgate_deaths', { n: 0, by: {} }), k = G.killer || 'YOUR OWN HAND'; D.n++; D.by[k] = (D.by[k] || 0) + 1; save('hellgate_deaths', D); G.deathNote = { n: D.n, by: k, times: D.by[k] };
     lose_wager('YOU DIED WITH IT ON THE TABLE');
-    if (G.mode !== 'campaign') return;
+    if (G.mode !== 'campaign' || (G.checkpoint && !G.diff.oneLife)) return; // at the gate the price is half, and nothing is left lying around
     if (G.remnant && !G.remnant.taken) G.deathNote.lost = G.remnant.score;
     const cut = Math.round(G.run.score * 0.25) + Math.round(G.lv.score * 0.25); G.run.score -= Math.round(G.run.score * 0.25);
     const P = G.player; G.remnant = G.diff.oneLife || cut < 50 ? null : { index: G.levelIndex, seed: G.runSeed, x: P.x, y: G.world.floor_at(P.x, P.z), z: P.z, score: cut };

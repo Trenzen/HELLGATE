@@ -10,6 +10,18 @@ Done = Playwright smoke passes with zero console errors, screenshot in `docs/scr
 
 ## Roadmap (2026-12-31)
 
+### v8 pass: v4 maps, the hunt, rooms that shut, keepers with acts
+- **Done:** v4's map generator with a gate hall and trap rooms added (`src/gen.js`), the director (`src/director.js`), keeper intros, lore, acts and ordeals (`src/boss.js`, `src/lore.js`), revive for half your score, one screen between sectors. The v7 shapes and a v8 small-room generator were tried and dropped for the v4 halls.
+- **Bot:** no crashes or errors in about 30 runs. Quiet time in a sector is about 5%, with 4-5 demons in view.
+- **Check by hand:** whether the ordeals read clearly the first time, whether the Iron Judge on BERSERK is cruel or unfair (it stopped the bot 9 times in one run), the sound mix, a real pad.
+- **Next:** new screenshots for the README, a melee slot, secret rooms, a brightness slider.
+
+### v7 pass: shapes, dark, recorded sound, harder keepers, echoes (never released; the shapes are gone, the rest went into v8)
+- **Done:** nine level shapes, baked darkness, plain walls, CC0 recordings (`src/samples.js`), ambushes, rally, off-hand attacks and last stand for keepers, stick calibration, echoes (`src/lore.js`).
+- **Bot:** SLAYER finished 4 of 4 runs with 4-8 deaths each; keepers took 27-241 s including retries. GRUNT finished 3 of 3 with no deaths. BERSERK stopped at sector 6. 2,100 generated sectors, none broken. Endless: 304 kills, no errors.
+- **Check by hand:** everything you can hear (levels were set by measurement, nobody has listened), a real pad with real drift, whether ambushes feel tense or cheap, whether it is too dark on your screen.
+- **Next:** a melee slot, secret rooms, a brightness slider, new screenshots for the README.
+
 ### v6 pass: Grimoire, keepers, risk, controller, murals, score
 - **Done:** nine guns that behave differently, five keepers with one rule each, sins, altars, wagers, the Collector, five difficulties, the Grimoire, the controller screen, wall murals, 12 songs.
 - **Bot (imperfect aim, no learning):** GRUNT finishes. SLAYER finished 1 of the last 3 runs and stopped at sector 6 in the others (Ironbound Tyrant). BERSERK 3-6, IRON SOUL up to 7, NIGHTMARE 2-3. Endless ran to wave 35 with no errors. The Bone Warden was the outlier and was softened.

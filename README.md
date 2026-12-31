@@ -6,12 +6,12 @@
   <a href="https://trenzen.github.io/HELLGATE/"><img alt="Play in browser" src="https://img.shields.io/badge/PLAY_IN_BROWSER-live-ff3b1f?style=for-the-badge&labelColor=1a0806&logo=googlechrome&logoColor=ffb03a"></a>
   <img alt="Three.js" src="https://img.shields.io/badge/THREE.JS-0.188-ffb03a?style=for-the-badge&labelColor=1a0806&logo=threedotjs&logoColor=ffffff">
   <img alt="WebGL" src="https://img.shields.io/badge/WEBGL-2.0-e8962a?style=for-the-badge&labelColor=1a0806">
-  <img alt="Assets generated in code" src="https://img.shields.io/badge/ASSETS-100%25_GENERATED-d9c2a3?style=for-the-badge&labelColor=1a0806">
+  <img alt="Art generated in code" src="https://img.shields.io/badge/ART-100%25_GENERATED-d9c2a3?style=for-the-badge&labelColor=1a0806">
 </p>
 
 <p align="center">
   <b>Seven sectors. Endless waves. Pacts. A daily seed. One gate that eats souls — and everything behind it wants you dead.</b><br>
-  <sub>An original, old-school browser FPS. No engine, no asset pack, no build pipeline beyond one esbuild command —<br>every texture, demon, gun painting, sound, riff and particle is written in code at runtime. Installable, plays offline.</sub>
+  <sub>An original, old-school browser FPS. No engine, no art pack, no build pipeline beyond one esbuild command —<br>every texture, demon, gun painting, level and particle is made in code at runtime. Recorded guns, voices and metal. Installable, plays offline.</sub>
 </p>
 
 <p align="center">
@@ -77,14 +77,14 @@ Pick a mode (**CAMPAIGN**, **ENDLESS**, **DAILY**) and a difficulty, click **ENT
 
 ## 🔥 What is HELLGATE?
 
-HELLGATE is a love letter to 1993-era rip-and-tear shooters, rebuilt for the browser from scratch. Not a clone, not a wrapper — an original setting, original demons, original art direction, seven sectors, and a twelve-song metal soundtrack, all generated in the browser with WebGL and the Web Audio API.
+HELLGATE is a love letter to 1993-era rip-and-tear shooters, rebuilt for the browser from scratch. Not a clone, not a wrapper — an original setting, original demons, original art direction, and seven sectors generated in the browser with WebGL. The sound is real: recorded firearms, creature voices, dark ambience and metal, all public domain.
 
 - **Fast.** 11.6 m/s strafe-and-shoot movement, a two-charge demon-dash, instant weapon swaps, zero reloads, zero stamina bars. Demons sprint at you — kill fast or get swarmed.
 - **Dual-wield minded.** You always carry a **primary** (left mouse) and a **secondary** (right mouse). They have independent fire clocks, so you can weave bullets and rockets in the same breath.
 - **Brutal.** **RIP** the wounded to heal, refill your dash and keep the chain alive. **Chain kills** to climb score tiers and trigger **OVERCHARGE**. Stall, and **Hell Pressure** overflows into a **SURGE**.
 - **Never over.** The campaign is seven sectors and a throne. Beyond it: **Endless** — one arena, escalating waves, a boss every fifth and a **Pact** on the far side of it. **Daily Descent** — the same seeded run for everyone, every day. And **DEFY THE GATE** once per Endless run: pay half your score and the wave restarts under a two-second ward.
 - **Alive.** Every hit throws blood, every blast leaves a shockwave, scorch and smoke, every kill leaves a stain. Ambient embers, spores, gold dust or void motes drift through each sector, themed to its palette.
-- **Self-contained.** One HTML page, one bundled JS file, three local font files, two generated icon PNGs. **Zero image, audio or model files.** Pull the plug on the internet and it still runs — the service worker caches the whole game.
+- **Self-contained.** One HTML page, one bundled JS file, three local font files, two generated icon PNGs, and about 15 MB of sound that streams in while you play. **Zero image or model files.** Pull the plug on the internet and it still runs: the service worker keeps what you have loaded, and any sound it does not have falls back to a built-in synth.
 
 <table>
 <tr>
@@ -118,16 +118,30 @@ HELLGATE is a love letter to 1993-era rip-and-tear shooters, rebuilt for the bro
 
 ---
 
-## 🆕 v6 — the Grimoire, new keepers, sins
+## 🆕 v8 — nobody leaves
+
+- **The v4 halls are back** — rectangular rooms, two-lane halls that always loop, corner balconies, lava and pillars. A new map every run.
+- **The hunt** — demons know where you are from the first second. A director keeps about five to nine of them on you, from in front and behind, and holds back a little when you are nearly dead.
+- **Rooms that shut** — bars drop behind you and two or three waves come out of the walls. Kill everything and the doors open on supplies and score.
+- **Keepers are people you knew** — each one was somebody. They speak when they rise, when you are losing and when they die, and the Grimoire fills in their story as you kill them.
+- **Acts and ordeals** — a keeper fight has three acts. Between them it cannot be hurt and the room attacks instead: find the cold stone, go through the gap, burst every egg, stand still, jump the light. Live through it and the keeper goes down staggered. The hall stays changed.
+- **The deal** — die to a keeper and you can get straight back up in front of it for half your score, or abandon the run.
+- **Less waiting** — the gate takes half a second, and there is one screen between sectors. Pick a pact and you are falling again. Every other sector also offers a wager.
+- **Dark, and quiet about it** — plain stone and brick, lit by torches, lava and your own gun. It goes out when something wants it to.
+- **Real sound** — recorded guns, demons with their own voices, footsteps that know the floor. Each sector has a quiet layer and a fight layer, and the music moves between them.
+- **Rally** — what you just lost shows beside your vitals for a few seconds. Hurt something before it fades and you take it back, about three times faster up close.
+- **Controllers fixed** — drifting sticks find their own centre, a CALIBRATE button measures them, each stick has its own deadzone with a live view, and aim assist never moves the view unless you do.
+- **Echoes** — somebody came down here before you. They stand in every sector, and the Grimoire keeps what they said.
+
+## v6 — the Grimoire, new keepers, sins
 
 - **The Grimoire** (`B`, or the title, pause and death screens) — an illustrated book of every gun, trait, demon, keeper, risk, pact, pickup and rule, with your kill counts.
 - **Two new keepers** — the **Hive Matron** lays eggs you must burst; the **Iron Judge** hides behind a shield, hooks you in and drops guillotines. All five now have a rule of their own: tombs that mend the Warden, eyes that protect the Seraph, a burning floor under the Tyrant.
-- **Keepers scale** with the sector, the difficulty and the guns you carry. From sector 5 they have two aspects. After 80 seconds they lose their temper. Lose twice and the next fight starts with it wounded (not on Nightmare).
+- **Keepers scale** with the sector, the difficulty and the guns you carry. From sector 5 they have two aspects. After 80 seconds they lose their temper. Keep losing and the next fight starts with it wounded (not on Nightmare).
 - **Sins** — seven handicaps on the title screen that raise your score. One of them is **the Collector**, who cannot be killed.
 - **Altars, wagers, mimics** — bleed for a gun or for fury, bet on yourself for the next sector, stay after the gate opens for more loot, and do not trust every crate. Die and your remnant keeps what you dropped.
 - **Five difficulties**, each with its own rules (see below).
 - **Controller screen** — five layouts, full remapping, sensitivity per axis, deadzone, curve, trigger point, aim assist, vibration, Xbox or PlayStation prompts, and menus you can drive from the pad.
-- **The walls look back** — demon faces, hanged skeletons, maws, skull shelves and burning sigils in every sector's own colours, over bloodied floors. They glow with the drums.
 - **New score** — a song per sector and per keeper, with verses, breakdowns, choruses, a choir and bells. Keeper songs climb a step with every phase.
 
 ## v5 — gatekeepers, rolled guns, omens
@@ -410,7 +424,7 @@ Demons wake when they **see** you, **hear** your gunfire, or take damage. They p
 
 Each sector carries its own palette: wall, floor and ceiling textures, fog and light colours, animated lava variant (classic lava on 01–03, acid on 04–05, blue-white plasma on 06–07), ambient particle mood and its own music track.
 
-Every sector also hides one **lockdown seal** (`Z` on the map): step on it and the sector seals for a three-wave ambush (about 20 s of fighting). Pressure is paused during lockdown; survive all three waves and the seal breaks, releasing a ring of supplies and **+750 score**.
+Every sector has a **room that shuts** (two from sector 2 on). Walk in and bars drop over every door until you have killed two or three waves. Clear it for supplies and score.
 
 **Field props**
 
@@ -443,7 +457,7 @@ Everything is a handful of hand-written ES modules bundled by esbuild into a sin
 | **Textures** | 64×64 procedural pixel-art canvases (`textures.js`): brick, stone, tech panels, rune walls, flesh walls, bone, toxic, gold, obsidian, floors (ivory, grate, marble, glass), ceilings (ribs, toxic, star, void), three animated lava variants (lava, acid, plasma), radial glows and shadows — all `THREE.CanvasTexture`, no image downloads. |
 | **Sprites** | Every demon has `walkA`, `walkB`, `attack` frames and a flattened corpse, painted on small canvases (`sprites.js`) and drawn as camera-facing billboards with soft blob shadows — including the four-legged hellhound. Barrels and hell vents are painted at runtime the same way. Pickups are 32×32 pixel icons with a hover-bob and a floor glow. |
 | **Viewmodels** | Seven 240×150 hand-coded gun paintings (`weaponart.js`) upscaled 3× to a 720×450 overlay canvas: idle bob, look-sway, recoil kick, raise animation, and per-weapon radial muzzle flashes. |
-| **Audio** | A tiny synth engine (`audio.js`): **45+ sound effects** built from oscillators, filtered noise and envelopes, plus a look-ahead **step sequencer** playing distorted power-chord chugs, sub-bass stabs, kick, snare and hats across **six sector tracks** (174–194 BPM). The music filter and gain track combat **heat** (chain length + pressure + Overcharge). Unlocks on first click. |
+| **Audio** | Recordings first (`samples.js`): about 150 short sounds in one file, plus ambience, fight and keeper loops crossfaded by how tense the moment is, with an echo sized to the level. Under them sits a synth engine (`audio.js`): **45+ sound effects** built from oscillators, filtered noise and envelopes, plus a look-ahead **step sequencer** playing distorted power-chord chugs, sub-bass stabs, kick, snare and hats across **six sector tracks** (174–194 BPM). The music filter and gain track combat **heat** (chain length + pressure + Overcharge). Unlocks on first click. |
 | **FX** | `vfx.js`: additive and smoke GPU point pools for embers, blood sprays, sparks, debris and dust; shock rings on dash, explosions, RIP and wave spawns; hit flashes on demons; floor decals for blood, scorch and cracks; per-sector ambient motes (ember / dust / ash / spore / gold / void). On top of the original additive beam pool (tracers, Nova Lance), blast-star sprite, screen shake, hurt vignette, lava wash, pickup flash, hitstop, execution slow-mo, floating score popups, Overcharge edge glow and heartbeat vignette. Lights are pooled at startup — zero shader recompiles mid-fight. |
 | **Packs & modes** | `rng.js`: mulberry32 seeded streams, daily date seeds. Title mode picker (Campaign / Endless / Daily), wave director, Pact cards, Hall of Ash leaderboards, gamepad polling, `manifest.webmanifest` + `sw.js` service worker (network-first, cache named after the build version), generated PNG icons. |
 | **UI** | Pure DOM/CSS overlay: DOOM-style status bar with primary slots `[1][2][3][4]`, secondary `[Q]`, vitals, armor, dash pips and big ammo counter; tithe bar, Hell Pressure gauge, score, chain readout with drain timer, RIP prompt, Overcharge badge, boss bar, kill feed, banner, title difficulty picker with saved bests, pause / clear / dead / victory screens, responsive down to 1024 px. |
@@ -463,18 +477,23 @@ HELLGATE/
 │  ├─ vfx.js               Particle pools, shock rings, hit flashes, decals, ambient motes
 │  ├─ rng.js               Seeded RNG + daily date seeds
 │  ├─ world.js             Maps → geometry, collision, raycast DDA, flow field, palettes, prop spawns
-│  ├─ gen.js               Seeded sector generator: halls, corridors, raised ground, prop placement
+│  ├─ gen.js               Seeded sector generator: raised ground, lava, gate, demons, prop placement
+│  ├─ director.js          The hunt: who comes next, how many, from where. Also the rooms that shut
+│  ├─ boss.js              Keepers: intros, acts, ordeals, attacks
+│  ├─ lore.js              Who the keepers were, echoes, last words, sector intros, the ending
 │  ├─ levels.js            Seven ASCII maps + per-sector metadata, mood, music, par
 │  ├─ textures.js          Procedural wall / floor / ceiling / lava / glow art
 │  ├─ sprites.js           Procedural demon frames (incl. hellhound), corpses, pickup icons
 │  ├─ weaponart.js         Procedural first-person weapon viewmodels
-│  └─ audio.js             Synth SFX + look-ahead music sequencer (6 tracks)
+│  ├─ samples.js, bank.js  Recorded sounds and music, and where each one sits in the pack
+│  └─ audio.js, score.js   Synth voices and songs, used when a recording is missing
 ├─ scripts/
 │  ├─ build.mjs            esbuild bundle → dist/game.js, stamps the version
 │  ├─ make-icons.mjs       Renders icon SVG → 192 / 512 PNG (pure Node, no deps)
 │  ├─ validate-gen.mjs     Checks thousands of generated maps
 │  ├─ bot.js               Balance bot (dev only)
 │  └─ validate-levels.mjs  Map rectangularity + reachability checks
+├─ assets/audio/           Recorded sounds and music (CC0), with CREDITS.md
 ├─ assets/fonts/           Anton, Black Ops One, Press Start 2P (OFL)
 ├─ assets/icons/           icon.svg + generated icon-192.png / icon-512.png
 ├─ docs/                   Banner + real in-engine screenshots
@@ -516,8 +535,8 @@ Start of run: Ripper + 90 rounds, Thumper + 8 rockets.
 | Thing | Value |
 |:---|---:|
 | Explosive barrel | 16 HP, 4.0 m radius, 90 demon damage, 30 player damage, 0.1 s chain fuse |
-| Hell vent | 100 HP, births Grunt/Imp every 2.7 s (four times slower after 6 births), max 5 alive from that vent, 2 tithe + ammo crate + 300 score on destruction |
-| Lockdown seal | 5 m trigger radius, 3 waves (4 / 5 / 6 demons + elites), 750 score + supply ring |
+| Hell vent | 100 HP, births Grunt/Imp every 4 s (slower once it is spent), max 3 alive from that vent, and none while enough demons are on you, 2 tithe + ammo crate + 300 score on destruction |
+| Rooms that shut | 2 waves in sector 1, 3 after that. The doors open by themselves after 60 s |
 | Volatile imp burst | 44 damage, 3.3 m radius, 0.36 s fuse |
 | Lava | 20 HP/s to player, 30 HP/s to demons, barrels, vents |
 
@@ -564,7 +583,8 @@ __game.vfx                      // the particle / decal system
 
 ## 📜 Credits & license
 
-- **Design, code, art, sound** — built as an original project. HELLGATE is not affiliated with or endorsed by id Software; it just wears its love of classic fast-paced shooters on its sleeve.
+- **Design, code, art** — built as an original project. HELLGATE is not affiliated with or endorsed by id Software; it just wears its love of classic fast-paced shooters on its sleeve.
+- **Sound and music** — public domain (CC0) recordings from OpenGameArt. Every work and author is listed in [assets/audio/CREDITS.md](assets/audio/CREDITS.md).
 - **Runtime** — [Three.js](https://threejs.org/) (MIT), bundled with [esbuild](https://esbuild.github.io/) (MIT).
 - **Fonts** — Anton, Black Ops One and Press Start 2P, self-hosted under the SIL Open Font License.
 - **Screenshots** in `docs/screenshots/` are real frames captured from the game.

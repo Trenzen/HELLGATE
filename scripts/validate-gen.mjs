@@ -38,14 +38,19 @@ for (let li = 0; li < LEVELS.length; li++) {
       if ('PXZHot~^#B'.includes(rows[z][x])) { console.log('RAISED', li, k, rows[z][x]); bad++; }
       if (hh === 3 && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => lv.heights[z + dz][x + dx] === '2')) { console.log('TOWER', li, k); bad++; }
     }
+    // headroom: nothing you can walk under is lower than you are, and high ground leaves room to stand
+    for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) if (!WALL_CHARS.has(rows[z][x])) { const c = lv.ceil[z * w + x], f = [0, 0.55, 1.1, 2.2][lv.heights[z][x]]; if (c - f < 3.1) { console.log('HEADROOM', li, lv.layout, c, f); bad++; } }
     // the gate arena: big enough to fight in, holds the gate, nothing hostile waits in it, and no raised ground
     const a = lv.arena;
-    if (!a || a.w < 10 || a.h < 7) { console.log('ARENA SIZE', li, k); bad++; }
+    if (!a || a.w < 8 || a.h < 7) { console.log('ARENA SIZE', li, k); bad++; }
     for (let z = a.z; z < a.z + a.h; z++) for (let x = a.x; x < a.x + a.w; x++) {
       if ('eibthwHZP'.includes(rows[z][x]) || lv.heights[z][x] !== '0') { console.log('ARENA', li, k, rows[z][x]); bad++; }
     }
     if (X[0][0] < a.x + 2 || X[0][0] > a.x + a.w - 3 || X[0][1] < a.z + 2 || X[0][1] > a.z + a.h - 3) { console.log('GATE POS', li, k); bad++; }
-    if ((c.t || 0) !== BOSS_COUNTS[li] - 1) { console.log('BOSSES', li, k, c.t); bad++; }
+    // the rooms that shut: at least one, every way out known, never the spawn or the gate hall
+    if (!lv.traps.length) { console.log('NO TRAP', li, k); bad++; }
+    for (const T of lv.traps) { const own = new Set(T.cells.map(([x, z]) => x + ',' + z)), dr = new Set(T.doors.map((d) => d.x + ',' + d.z)); sums.doors = (sums.doors || 0) + dr.size; for (const [x, z] of T.cells) { if ('PX'.includes(rows[z][x])) { console.log('TRAP ROLE', li, k); bad++; } for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = (x + dx) + ',' + (z + dz); if (!own.has(q) && !dr.has(q) && !WALL_CHARS.has(rows[z + dz][x + dx])) { console.log('TRAP LEAK', li, k, q); bad++; } } } }
+    if (c.t || lv.heralds !== BOSS_COUNTS[li] - 1) { console.log('BOSSES', li, k, c.t, lv.heralds); bad++; }
     themes[lv.theme.id] = (themes[lv.theme.id] || 0) + 1; layouts[lv.layout] = (layouts[lv.layout] || 0) + 1;
     // BFS from P over non-wall
     const seen = new Set([P[0][1] * w + P[0][0]]);

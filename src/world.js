@@ -9,9 +9,9 @@ const PALETTES = [
   { wall: { '#': 'stone', B: 'brick' }, floor: 'stone', ceil: 'rock', lava: 'lava', lavaLight: 0xff6a22, ceilTint: 0x8f8f96 },          // 0 Bloodworks
   { wall: { '#': 'tech', B: 'metal' }, floor: 'metal', ceil: 'metal', lava: 'lava', lavaLight: 0xff6a22, ceilTint: 0x8f8f96 },        // 1 Furnace Pits
   { wall: { '#': 'rune', B: 'flesh' }, floor: 'ash', ceil: 'flesh', lava: 'lava', lavaLight: 0xff6a22, ceilTint: 0x8f8f96 },          // 2 Throne of Ash
-  { wall: { '#': 'bone', B: 'rune' }, floor: 'ivory', ceil: 'ribs', lava: 'lava', lavaLight: 0xff8a3a, ceilTint: 0x9a948c },          // 3 Bone Cathedral
-  { wall: { '#': 'toxic', B: 'metal' }, floor: 'grate', ceil: 'toxic', lava: 'acid', lavaLight: 0x7dff5a, ceilTint: 0x7c8f84 },       // 4 Toxic Pit
-  { wall: { '#': 'gold', B: 'obsidian' }, floor: 'marble', ceil: 'star', lava: 'lava', lavaLight: 0xffb040, ceilTint: 0x9a9078 },    // 5 Gilded Vault
+  { wall: { '#': 'bone', B: 'rune' }, floor: 'ivory', ceil: 'rock', lava: 'lava', lavaLight: 0xff8a3a, ceilTint: 0x9a948c },          // 3 Bone Cathedral
+  { wall: { '#': 'toxic', B: 'metal' }, floor: 'stone', ceil: 'rock', lava: 'acid', lavaLight: 0x7dff5a, ceilTint: 0x7c8f84 },       // 4 Toxic Pit
+  { wall: { '#': 'gold', B: 'obsidian' }, floor: 'marble', ceil: 'rock', lava: 'lava', lavaLight: 0xffb040, ceilTint: 0x9a9078 },    // 5 Gilded Vault
   { wall: { '#': 'obsidian', B: 'flesh' }, floor: 'glass', ceil: 'void', lava: 'plasma', lavaLight: 0xa855ff, ceilTint: 0x8a80a8 },  // 6 The Abyss
 ];
 
@@ -23,6 +23,23 @@ const ENEMY_CHARS = { e: 'grunt', i: 'imp', b: 'brute', t: 'tyrant', h: 'hound',
 
 // floor, half step (walked up), ledge (jump or dash), tower (jump from a ledge)
 export const FLOOR_LEVELS = [0, 0.55, 1.1, 2.2];
+
+const ORNATE = new Set(['tech', 'metal', 'flesh', 'rune', 'bone', 'toxic', 'gold', 'obsidian']);
+
+// Light is baked into the stone when a sector is built: a handful of real flames, and the dark between them.
+// Every surface carries how much of it reaches there; the lamp you carry is added on top.
+export const BAKE_U = { value: 1 };
+function baked(opts) {
+  const m = new THREE.MeshLambertMaterial(opts);
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uBake = BAKE_U;
+    s.vertexShader = 'attribute vec3 bake; varying vec3 vBake;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBake = bake;');
+    s.fragmentShader = 'varying vec3 vBake; uniform float uBake;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vBake * uBake;');
+  };
+  m.customProgramCacheKey = () => 'baked';
+  return m;
+}
+const mk_mesh = () => ({ pos: [], norm: [], uv: [], bake: [], idx: [] });
 
 function repeat_tex(tex, rx, ry) {
   const t = tex.clone();
@@ -36,15 +53,11 @@ export class World {
   constructor(scene, level_index, level, textures) {
     this.scene = scene;
     this.level = level;
-    this.level_index = level_index;
+    this.level_index = level_index; this.lit = 1;
     this.textures = textures;
     this.palette = PALETTES[level_index % PALETTES.length];
     const dress = level.dress;
-    if (dress) {
-      const p = this.palette, B = dress.B && dress.B !== p.wall['#'] ? dress.B : p.wall.B;
-      const hue = (hex) => new THREE.Color(hex).offsetHSL(dress.hue, 0, 0).getHex();
-      this.palette = { ...p, wall: { '#': p.wall['#'], B }, floor: dress.floor || p.floor, lavaLight: hue(p.lavaLight || 0xff6a22) };
-    }
+    if (dress) { const p = this.palette; this.palette = { ...p, lavaLight: new THREE.Color(p.lavaLight || 0xff6a22).offsetHSL(dress.hue, 0, 0).getHex() }; }
     this.rows = level.rows;
     this.h = level.rows.length;
     this.w = level.rows[0].length;
@@ -56,6 +69,7 @@ export class World {
     this.lava = new Uint8Array(n);
     this.hgt = new Float32Array(n);
     if (level.heights) for (let i = 0; i < n; i++) this.hgt[i] = FLOOR_LEVELS[+level.heights[Math.floor(i / this.w)][i % this.w]] || 0;
+    this.ceil = level.ceil || new Float32Array(n).fill(level.wallH);
     this.lava_cells = [];
     this.enemy_spawns = [];
     this.pickup_spawns = [];
@@ -86,6 +100,10 @@ export class World {
   is_solid(cx, cz) { return !this.in_bounds(cx, cz) || this.solid[this.idx(cx, cz)] === 1; }
   is_solid_at(x, z) { const c = this.cell_of(x, z); return this.is_solid(c.cx, c.cz); }
   floor_at(x, z) { const c = this.cell_of(x, z); return this.in_bounds(c.cx, c.cz) ? this.hgt[this.idx(c.cx, c.cz)] : 0; }
+  // where the rock is over your head
+  ceil_at(x, z) { const c = this.cell_of(x, z); return this.is_solid(c.cx, c.cz) ? this.wallH : this.ceil[this.idx(c.cx, c.cz)]; }
+  // how much baked light falls on a spot, 0..1.5: demons and props are dimmed by it too
+  light_at(x, z) { const c = this.cell_of(x, z); return this.in_bounds(c.cx, c.cz) && this.glowmap ? this.glowmap[this.idx(c.cx, c.cz)] : 1; }
   // highest floor under a circle that is no higher than maxY: what a body standing there rests on
   support(x, z, r, maxY) {
     let top = 0;
@@ -124,71 +142,52 @@ export class World {
 
   _build() {
     const { w, h, ox, oz, wallH, palette, textures } = this;
-    // ---------------- walls, merged per material
+    this._light();
+    // ---------------- walls: cut into tiles so tall ones neither stretch nor go flat, each corner knowing how lit it is
     const mats = {}, seed = hash_str((this.rows.join('') + this.w).slice(0, 900)); this.mural_mats = [];
-    const add_vert = (m, x, y, z, nx, ny, nz, u, v) => {
-      m.pos.push(x, y, z); m.norm.push(nx, ny, nz); m.uv.push(u, v);
-    };
-    const add_quad = (m, a, b, c, d, n) => {
-      const i = m.pos.length / 3, top = m.tall ? 1 : wallH / CELL;
-      for (const [p, uv] of [[a, [0, 0]], [b, [1, 0]], [c, [1, top]], [d, [0, top]]]) {
-        add_vert(m, p[0], p[1], p[2], n[0], n[1], n[2], uv[0], uv[1]);
-      }
-      m.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
-    };
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]], marks = this._landmarks(seed), PANEL = CELL * 88 / 64;
     for (let cz = 0; cz < h; cz++) for (let cx = 0; cx < w; cx++) {
       if (!this.solid[this.idx(cx, cz)]) continue;
-      const mat_name = palette.wall[this.rows[cz][cx]] || 'stone';
+      const mat_name = palette.wall[this.rows[cz][cx]] || 'stone', skin = this.level.natural && this.rows[cz][cx] !== 'B' ? '|c' : '|p';
       const x0 = ox + cx * CELL, x1 = x0 + CELL, z0 = oz + cz * CELL, z1 = z0 + CELL;
       for (const [dx, dz] of dirs) {
         const nx = cx + dx, nz = cz + dz;
         if (this.is_solid(nx, nz)) continue;
-        // most of the wall is plain. Some of it is filthy, and some of it looks back
-        const q = Math.imul(cx * 374761393 + cz * 668265263 + dx * 69069 + dz * 362437 + seed, 1274126177) >>> 0, r = (q >>> 8) % 100;
-        const key = r < 24 ? mat_name + '|m|' + MURAL_KINDS[(q >>> 16) % MURAL_KINDS.length] : r < 46 ? mat_name + '|f|' + (q >>> 16) % 3 : mat_name;
-        const m = mats[key] || (mats[key] = { pos: [], norm: [], uv: [], idx: [], tall: key !== mat_name });
-        if (dx === 1) add_quad(m, [x1, 0, z1], [x1, 0, z0], [x1, wallH, z0], [x1, wallH, z1], [1, 0, 0]);
-        else if (dx === -1) add_quad(m, [x0, 0, z0], [x0, 0, z1], [x0, wallH, z1], [x0, wallH, z0], [-1, 0, 0]);
-        else if (dz === 1) add_quad(m, [x0, 0, z1], [x1, 0, z1], [x1, wallH, z1], [x0, wallH, z1], [0, 0, 1]);
-        else add_quad(m, [x1, 0, z0], [x0, 0, z0], [x0, wallH, z0], [x1, wallH, z0], [0, 0, -1]);
+        const top = this.ceil[this.idx(nx, nz)], mark = marks.get(cx + ',' + cz + ',' + dx + ',' + dz);
+        const [a, b] = dx === 1 ? [[x1, z1], [x1, z0]] : dx === -1 ? [[x0, z0], [x0, z1]] : dz === 1 ? [[x0, z1], [x1, z1]] : [[x1, z0], [x0, z0]];
+        let y = 0;
+        if (mark && top >= PANEL) { this._wall(mats[mat_name + mark] || (mats[mat_name + mark] = mk_mesh()), a, b, 0, PANEL, dx, dz, top, PANEL); y = PANEL; }
+        // one panel in a dozen still has the old work on it, at the height somebody would have carved it
+        if (!mark && skin === '|p' && top >= CELL && ORNATE.has(mat_name) && (hash_str(seed + ':' + cx + ',' + cz + ',' + dx) % 12) === 0) { this._wall(mats[mat_name] || (mats[mat_name] = mk_mesh()), a, b, 0, CELL, dx, dz, top, CELL); y = CELL; }
+        const id = mat_name + skin; if (y < top) this._wall(mats[id] || (mats[id] = mk_mesh()), a, b, y, top, dx, dz, top, -1);
       }
     }
     for (const name of Object.keys(mats)) {
-      const m = mats[name];
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(m.norm, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(m.uv, 2));
-      geo.setIndex(m.idx);
-      const [base, how, which] = name.split('|'), art = how && textures.murals[base][how === 'm' ? 'mural' : 'filth'][which];
-      const mat = new THREE.MeshLambertMaterial(art ? { map: art.map, emissive: 0xffffff, emissiveMap: art.glow, emissiveIntensity: 0.8, side: THREE.DoubleSide } : { map: textures.wall[name], side: THREE.DoubleSide });
+      const [base, how, which] = name.split('|'), art = which !== undefined && textures.murals[base][how === 'm' ? 'mural' : 'filth'][which];
+      const mat = baked(art ? { map: art.map, emissive: 0xffffff, emissiveMap: art.glow, emissiveIntensity: 0.5, side: THREE.DoubleSide } : { map: (how === 'p' ? textures.plain : how === 'c' ? textures.cave : textures.wall)[base], side: THREE.DoubleSide });
       if (art) this.mural_mats.push(mat);
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.matrixAutoUpdate = false;
-      this.group.add(mesh);
-      this.disposables.push(geo, mat);
+      this._mesh(mats[name], mat);
     }
 
-    // ---------------- floor
-    const ftex = repeat_tex(textures.floor[palette.floor], w / 4, h / 4);
-    const fmat = new THREE.MeshLambertMaterial({ map: ftex });
-    const fgeo = new THREE.PlaneGeometry(w * CELL, h * CELL, 1, 1);
-    const floor = new THREE.Mesh(fgeo, fmat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, 0, 0);
-    this.group.add(floor);
-    this.disposables.push(ftex, fmat, fgeo);
-
-    // ---------------- ceiling
-    const ctex = repeat_tex(textures.ceil[palette.ceil], w * 0.75 / (textures.ceil[palette.ceil].userData.span || 1), h * 0.75 / (textures.ceil[palette.ceil].userData.span || 1));
-    const cmat = new THREE.MeshLambertMaterial({ map: ctex, color: palette.ceilTint || 0x8f8f96, side: THREE.DoubleSide });
-    const cgeo = new THREE.PlaneGeometry(w * CELL, h * CELL, 1, 1);
-    const ceil = new THREE.Mesh(cgeo, cmat);
-    ceil.rotation.x = Math.PI / 2;
-    ceil.position.set(0, wallH, 0);
-    this.group.add(ceil);
-    this.disposables.push(ctex, cmat, cgeo);
+    // ---------------- floor and ceiling, cell by cell: the ceiling steps, so a crawlway can open onto a cathedral
+    const fspan = textures.floor[palette.floor].userData.span || 1, cspan = textures.ceil[palette.ceil].userData.span || 1, fl = mk_mesh(), ce = mk_mesh(), step = mk_mesh();
+    for (let cz = 0; cz < h; cz++) for (let cx = 0; cx < w; cx++) {
+      const i = this.idx(cx, cz); if (this.solid[i]) continue;
+      const x0 = ox + cx * CELL, z0 = oz + cz * CELL, H = this.ceil[i], half = CELL / 2;
+      for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) {
+        const p = x0 + a * half, q = z0 + b * half, r = p + half, s = q + half;
+        if (!this.lava[i] && !this.hgt[i]) this._quad(fl, [p, 0, s], [r, 0, s], [r, 0, q], [p, 0, q], [0, 1, 0], (x, y, z) => [(x - ox) / CELL / fspan, (z - oz) / CELL / fspan], (x, y, z) => this._shade(x, 0, z));
+        this._quad(ce, [p, H, q], [r, H, q], [r, H, s], [p, H, s], [0, -1, 0], (x, y, z) => [(x - ox) / CELL * 0.75 / cspan, (z - oz) / CELL * 0.75 / cspan], (x, y, z) => this._shade(x, H, z));
+      }
+      for (const [dx, dz] of dirs) { // the lintel where a low roof meets a high one
+        if (this.is_solid(cx + dx, cz + dz)) continue; const lo = this.ceil[this.idx(cx + dx, cz + dz)]; if (lo >= H - 0.01) continue;
+        const x1 = x0 + CELL, z1 = z0 + CELL, [a, b] = dx === 1 ? [[x1, z0], [x1, z1]] : dx === -1 ? [[x0, z1], [x0, z0]] : dz === 1 ? [[x1, z1], [x0, z1]] : [[x0, z0], [x1, z0]];
+        this._wall(step, a, b, lo, H, -dx, -dz, H, -1);
+      }
+    }
+    this._mesh(fl, baked({ map: textures.floor[palette.floor] }));
+    this._mesh(ce, baked({ map: textures.ceil[palette.ceil], color: palette.ceilTint || 0x8f8f96, side: THREE.DoubleSide }));
+    this._mesh(step, baked({ map: (this.level.natural ? textures.cave : textures.plain)[palette.wall['#']], side: THREE.DoubleSide }));
 
     // ---------------- lava: merged quads with per-cell UVs so we can scroll the texture
     if (this.lava_cells.length) {
@@ -268,12 +267,12 @@ export class World {
           gl_FragColor = vec4(c, 1.0); }`,
     }));
     pool.rotation.x = -Math.PI / 2; pool.position.set(ep.x, 0.08, ep.z); pool.renderOrder = 2; this.group.add(pool);
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.1, wallH, 28, 1, true), new THREE.ShaderMaterial({
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.1, this.ceil_at(ep.x, ep.z), 28, 1, true), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: this.gate_u,
       vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'varying vec2 v; uniform float t, power; uniform vec3 col; void main(){ float s = sin(v.x * 38.0 + t) * sin(v.x * 23.0 - t * 1.7) * 0.5 + 0.5; gl_FragColor = vec4(col * s * pow(1.0 - v.y, 1.6) * power * 0.75, 1.0); }',
     }));
-    shaft.position.set(ep.x, wallH / 2, ep.z); shaft.renderOrder = 2; this.group.add(shaft);
+    shaft.position.set(ep.x, this.ceil_at(ep.x, ep.z) / 2, ep.z); shaft.renderOrder = 2; this.group.add(shaft);
     this.gate_shards = [];
     const sgeo = new THREE.OctahedronGeometry(0.34); sgeo.scale(0.6, 2.4, 0.6);
     const smat = new THREE.MeshLambertMaterial({ map: textures.wall[palette.wall.B], emissive: 0xff2a1a, emissiveIntensity: 0.55 });
@@ -282,94 +281,119 @@ export class World {
     this.exit_unlocked = false;
   }
 
-  // Wall torches: flame, wall wash and floor pool as additive quads merged into one draw call.
-  // No real lights, so they cost nothing per pixel in the lit materials. They make far walls and corners readable.
-  _build_torches() {
-    const { ox, oz } = this, pos = [], uv = [], idx = [], placed = [];
-    const quad = (a, b, c, d) => {
-      const i = pos.length / 3;
-      pos.push(...a, ...b, ...c, ...d); uv.push(0, 0, 1, 0, 1, 1, 0, 1);
-      idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
-    };
-    for (let cz = 0; cz < this.h; cz++) for (let cx = 0; cx < this.w; cx++) {
-      if (this.is_solid(cx, cz)) continue;
-      for (const [dx, dz] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
-        if (!this.is_solid(cx + dx, cz + dz)) continue;
-        // wall-face centre, nudged into the room
-        const x = ox + (cx + 0.5 + dx * 0.5) * CELL - dx * 0.04, z = oz + (cz + 0.5 + dz * 0.5) * CELL - dz * 0.04;
-        if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < 10.5)) continue;
-        placed.push({ x, z });
-        const tx = -dz, tz = dx, y = 2.7; // tangent along the wall
-        const wall = (s, h, cy, off) => {
-          const wx = x - dx * off, wz = z - dz * off;
-          quad([wx - tx * s, cy - h, wz - tz * s], [wx + tx * s, cy - h, wz + tz * s], [wx + tx * s, cy + h, wz + tz * s], [wx - tx * s, cy + h, wz - tz * s]);
-        };
-        wall(1.9, Math.min(1.9, this.wallH - y), y, 0);
-        wall(0.2, 0.42, y + 0.1, 0.1);
-        wall(0.1, 0.24, y, 0.14);
-        const fx = x - dx * 1.0, fz = z - dz * 1.0, f = 1.6; // floor pool, kept clear of the wall plane
-        quad([fx - tx * f - dx, 0.05, fz - tz * f - dz], [fx + tx * f - dx, 0.05, fz + tz * f - dz], [fx + tx * f + dx * 0.96, 0.05, fz + tz * f + dz * 0.96], [fx - tx * f + dx * 0.96, 0.05, fz - tz * f + dz * 0.96]);
-      }
-    }
-    if (!placed.length) return;
+  _quad(m, a, b, c, d, n, uv, light) {
+    const i = m.pos.length / 3; for (const p of [a, b, c, d]) { m.pos.push(p[0], p[1], p[2]); m.norm.push(n[0], n[1], n[2]); const t = uv(p[0], p[1], p[2]), l = light(p[0], p[1], p[2]); m.uv.push(t[0], t[1]); m.bake.push(l[0], l[1], l[2]); }
+    m.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  }
+  // one wall face from y0 to y1 between floor points a and b. panel > 0 fits one picture to that height, -1 runs the plain stone on from its neighbour
+  _wall(m, a, b, y0, y1, dx, dz, top, panel) {
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, ex = b[0] - a[0], ez = b[1] - a[1], L = ex * ex + ez * ez;
+    const uv = panel < 0 ? (x, y, z) => [(Math.abs(ex) > 0.1 ? x : z) / CELL / 2, y / CELL / 2] : (x, y, z) => [((x - a[0]) * ex + (z - a[1]) * ez) / L, panel ? (y - y0) / panel : y / CELL], light = (x, y, z) => this._shade(x + dx * 0.3, y, z + dz * 0.3, top);
+    for (let y = y0; y < y1 - 0.01;) { const t = Math.min(y1, y + 2); for (const [p, q] of [[a, [mx, mz]], [[mx, mz], b]]) this._quad(m, [p[0], y, p[1]], [q[0], y, q[1]], [q[0], t, q[1]], [p[0], t, p[1]], [dx, 0, dz], uv, light); y = t; }
+  }
+  _mesh(m, mat) {
+    if (!m.idx.length) { mat.dispose(); return; }
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geo.setIndex(idx);
-    this.torch_mat = new THREE.MeshBasicMaterial({ map: this.textures.glow.white, color: this.palette.lavaLight || 0xff8a3a, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    const mesh = new THREE.Mesh(geo, this.torch_mat);
-    mesh.renderOrder = 1;
-    this.group.add(mesh);
-    this.disposables.push(geo, this.torch_mat);
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(m.norm, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(m.uv, 2)); geo.setAttribute('bake', new THREE.Float32BufferAttribute(m.bake, 3)); geo.setIndex(m.idx);
+    const mesh = new THREE.Mesh(geo, mat); mesh.matrixAutoUpdate = false; this.group.add(mesh); this.disposables.push(geo, mat);
   }
 
-  // raised ground (floor-textured tops, accent-wall sides, a lit lip so edges read in the dark) and ceiling beams
-  _build_platforms() {
-    const { ox, oz, wallH, textures, palette } = this;
-    const mk = () => ({ pos: [], norm: [], uv: [], idx: [] });
-    const top = mk(), side = mk(), lip = mk();
-    const quad = (m, a, b, c, d, n, u, v) => {
-      const i = m.pos.length / 3;
-      m.pos.push(...a, ...b, ...c, ...d); m.norm.push(...n, ...n, ...n, ...n); m.uv.push(0, 0, u, 0, u, v, 0, v);
-      m.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  // where the flames are. Few, and only in places someone would have needed to see
+  _light() {
+    const { ox, oz, palette, level } = this, L = this.lights = [], warm = new THREE.Color(palette.lavaLight || 0xff8a3a), c = [warm.r, warm.g, warm.b];
+    this.torches = []; this._memo = new Map();
+    const far = (x, z, d) => this.torches.every((t) => Math.hypot(t.x - x, t.z - z) > d);
+    const torch = (cx, cz, gap) => {
+      for (const [dx, dz] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+        if (!this.is_solid(cx + dx, cz + dz) || this.ceil[this.idx(cx, cz)] < 3.5 || this.lava[this.idx(cx, cz)]) continue;
+        const x = ox + (cx + 0.5 + dx * 0.5) * CELL - dx * 0.04, z = oz + (cz + 0.5 + dz * 0.5) * CELL - dz * 0.04; if (!far(x, z, gap)) continue;
+        const tall = this.ceil[this.idx(cx, cz)] > 7; this.torches.push({ x, z, dx, dz, y: tall ? 3.4 : 2.6 }); L.push({ x: x - dx * 0.5, y: tall ? 3.6 : 2.7, z: z - dz * 0.5, r: tall ? 21 : 14, k: tall ? 1.35 : 1.05, c }); return true;
+      }
+      return false;
     };
+    // one flame to a room, two in the big ones, none at all in one room out of four. Corridors stay dark
+    const R = level.rooms || [], S = hash_str(this.rows.join('').slice(0, 400));
+    R.forEach((r, i) => {
+      const start = level.start && r.x === level.start.x && r.z === level.start.z, arena = level.arena && r.x === level.arena.x && r.z === level.arena.z;
+      if (!start && !arena && ((S >>> (i % 24)) & 3) === 0) return;
+      const n = arena ? 4 : r.w * r.h > 34 ? 2 : 1; let got = 0;
+      for (let k = 0; k < r.w * r.h * 2 && got < n; k++) { const q = Math.imul(S + i * 7919 + k * 104729, 2654435761) >>> 0, cx = r.x + q % r.w, cz = r.z + (q >>> 9) % r.h; if (!this.is_solid(cx, cz) && torch(cx, cz, arena ? 11 : 15)) got++; }
+    });
+    for (let q = 0; q < this.w * this.h; q += 53) { const i = Math.imul(q + 1, 40503) % (this.w * this.h), cx = i % this.w, cz = Math.floor(i / this.w); if (!this.is_solid(cx, cz)) torch(cx, cz, 34); } // a lone one where you would otherwise be lost
+    // molten rock lights its own banks
+    const lit = []; for (const q of this.lava_cells) { const p = this.cell_center(q.cx, q.cz), gap = this.lava_cells.length > 120 ? 13 : 6; if (lit.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > gap)) { lit.push(p); L.push({ x: p.x, y: 0.7, z: p.z, r: gap > 8 ? 20 : 11, k: gap > 8 ? 1 : 0.85, c, lava: true }); } }
+    L.push({ x: this.exit.x, y: 2.4, z: this.exit.z, r: 20, k: 0.9, c: [0.9, 0.14, 0.08] });
+    const n = this.w * this.h; this.glowmap = new Float32Array(n);
+    for (let cz = 0; cz < this.h; cz++) for (let cx = 0; cx < this.w; cx++) { if (this.is_solid(cx, cz)) continue; const p = this.cell_center(cx, cz), l = this._shade(p.x, 1.4, p.z); this.glowmap[this.idx(cx, cz)] = Math.max(l[0], l[1], l[2]); }
+  }
+  // baked light at a point: every flame that can see it, darker in the corners and under the roof
+  _shade(x, y, z, top = 0) {
+    const key = Math.round(x * 4) * 73856093 ^ Math.round(y * 4) * 19349663 ^ Math.round(z * 4) * 83492791, hit = this._memo.get(key); if (hit && hit.x === x && hit.y === y && hit.z === z) return hit.l;
+    const base = this.palette.base || 0.055; let r = base, g = base * 0.92, b = base * 0.95;
+    // step off a wall the point is sitting on, so flames in the same room can see it
+    let sx = x, sz = z, near = 0; const e = 0.12;
+    for (const [a, c] of [[e, e], [-e, e], [e, -e], [-e, -e]]) { if (this.is_solid_at(x + a, z + c)) near++; else { sx = x + a * 1.5; sz = z + c * 1.5; } }
+    for (const q of this.lights) {
+      const dx = q.x - sx, dy = q.y - y, dz = q.z - sz, d2 = dx * dx + dy * dy + dz * dz; if (d2 > q.r * q.r) continue;
+      if (!q.lava && !this.los(sx, sz, q.x, q.z)) continue; if (q.lava && d2 > 30 && !this.los(sx, sz, q.x, q.z)) continue;
+      const d = Math.sqrt(d2), f = 1 - d / q.r, k = q.k * f * f * (1 + 2.2 / (1 + d2 * 0.18)); r += q.c[0] * k; g += q.c[1] * k; b += q.c[2] * k;
+    }
+    const ao = (y < 0.05 && near ? 0.55 : 1) * (top && y > top - 0.05 ? 0.6 : 1), l = [Math.min(1.7, r) * ao, Math.min(1.7, g) * ao, Math.min(1.7, b) * ao];
+    this._memo.set(key, { x, y, z, l }); return l;
+  }
+  // At most one thing worth looking at per area, facing the middle of its room, and no picture twice in a sector.
+  // The rest of the wall is just wall. That is what makes the one that is not matter.
+  _landmarks(seed) {
+    const out = new Map(), kinds = MURAL_KINDS.slice(); let q = seed >>> 0; const rnd = () => (q = Math.imul(q ^ (q >>> 15), 2246822519) + 0x9e3779b9 >>> 0) / 4294967296;
+    for (const r of this.level.rooms || []) {
+      if (!kinds.length || out.size >= 3 || rnd() < 0.55) continue; const a = this.level.arena; if (a && r.x === a.x && r.z === a.z) continue;
+      const mx = r.x + (r.w >> 1), mz = r.z + (r.h >> 1), opts = [[mx, r.z - 1, 0, 1], [mx, r.z + r.h, 0, -1], [r.x - 1, mz, 1, 0], [r.x + r.w, mz, -1, 0]].filter(([x, z, dx, dz]) => this.is_solid(x, z) && !this.is_solid(x + dx, z + dz) && this.in_bounds(x, z) && this.ceil[this.idx(x + dx, z + dz)] >= CELL * 88 / 64);
+      if (opts.length) { const o = opts[Math.floor(rnd() * opts.length)]; out.set(o.join(','), '|m|' + kinds.splice(Math.floor(rnd() * kinds.length), 1)[0]); }
+    }
+    // and very rarely a mark somebody left
+    for (let cz = 1; cz < this.h - 1; cz++) for (let cx = 1; cx < this.w - 1; cx++) if (this.is_solid(cx, cz)) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!this.is_solid(cx + dx, cz + dz) && rnd() < 0.014) { const k = [cx, cz, dx, dz].join(','); if (!out.has(k)) out.set(k, '|f|' + (rnd() < 0.5 ? 0 : 2)); }
+    return out;
+  }
+
+  // the flames themselves: a small core, a soft halo and a black bracket. Merged into one draw call
+  _build_torches() {
+    const pos = [], uv = [], idx = [], ip = [], ii = [];
+    const quad = (P, I, a, b, c, d) => { const i = P.length / 3; P.push(...a, ...b, ...c, ...d); if (P === pos) uv.push(0, 0, 1, 0, 1, 1, 0, 1); I.push(i, i + 1, i + 2, i, i + 2, i + 3); };
+    for (const { x, z, dx, dz, y } of this.torches) {
+      const tx = -dz, tz = dx, wall = (P, I, s, h, cy, off) => { const wx = x - dx * off, wz = z - dz * off; quad(P, I, [wx - tx * s, cy - h, wz - tz * s], [wx + tx * s, cy - h, wz + tz * s], [wx + tx * s, cy + h, wz + tz * s], [wx - tx * s, cy + h, wz - tz * s]); };
+      wall(pos, idx, 1.1, 1.2, y + 0.1, 0.02); wall(pos, idx, 0.24, 0.5, y + 0.12, 0.16); wall(pos, idx, 0.11, 0.26, y, 0.2); wall(ip, ii, 0.05, 0.42, y - 0.62, 0.1); wall(ip, ii, 0.2, 0.07, y - 0.24, 0.14);
+    }
+    if (!pos.length) return;
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+    this.torch_mat = new THREE.MeshBasicMaterial({ map: this.textures.glow.white, color: this.palette.lavaLight || 0xff8a3a, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(geo, this.torch_mat); mesh.renderOrder = 1; this.group.add(mesh);
+    const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(ip, 3)); g2.setIndex(ii); const im = new THREE.MeshBasicMaterial({ color: 0x0a0708, side: THREE.DoubleSide }); this.group.add(new THREE.Mesh(g2, im));
+    this.disposables.push(geo, this.torch_mat, g2, im);
+  }
+
+  // raised ground: floor on top, second stone on the sides, a worn edge so you can see where it ends. And beams, in halls that need holding up
+  _build_platforms() {
+    const { ox, oz, textures, palette } = this, top = mk_mesh(), side = mk_mesh(), lip = mk_mesh(), fspan = textures.floor[palette.floor].userData.span || 1;
     for (let cz = 0; cz < this.h; cz++) for (let cx = 0; cx < this.w; cx++) {
-      const h = this.hgt[this.idx(cx, cz)];
-      if (!h) continue;
-      const x0 = ox + cx * CELL, x1 = x0 + CELL, z0 = oz + cz * CELL, z1 = z0 + CELL;
-      quad(top, [x0, h, z1], [x1, h, z1], [x1, h, z0], [x0, h, z0], [0, 1, 0], 1, 1);
+      const h = this.hgt[this.idx(cx, cz)]; if (!h) continue;
+      const x0 = ox + cx * CELL, x1 = x0 + CELL, z0 = oz + cz * CELL, z1 = z0 + CELL, half = CELL / 2;
+      for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) { const p = x0 + a * half, q = z0 + b * half; this._quad(top, [p, h, q + half], [p + half, h, q + half], [p + half, h, q], [p, h, q], [0, 1, 0], (x, y, z) => [(x - ox) / CELL / fspan, (z - oz) / CELL / fspan], (x, y, z) => this._shade(x, h, z)); }
       for (const [dx, dz, a, b] of [[1, 0, [x1, z1], [x1, z0]], [-1, 0, [x0, z0], [x0, z1]], [0, 1, [x0, z1], [x1, z1]], [0, -1, [x1, z0], [x0, z0]]]) {
         if (this.is_solid(cx + dx, cz + dz)) continue;
-        const lo = this.hgt[this.idx(cx + dx, cz + dz)];
-        if (lo >= h) continue;
-        quad(side, [a[0], lo, a[1]], [b[0], lo, b[1]], [b[0], h, b[1]], [a[0], h, a[1]], [dx, 0, dz], 1, (h - lo) / CELL);
-        const k = 0.015;
-        quad(lip, [a[0] + dx * k, h - 0.09, a[1] + dz * k], [b[0] + dx * k, h - 0.09, b[1] + dz * k], [b[0] + dx * k, h, b[1] + dz * k], [a[0] + dx * k, h, a[1] + dz * k], [dx, 0, dz], 1, 1);
+        const lo = this.hgt[this.idx(cx + dx, cz + dz)]; if (lo >= h) continue;
+        this._wall(side, a, b, lo, h, dx, dz, 0, -1); const k = 0.015;
+        this._quad(lip, [a[0] + dx * k, h - 0.1, a[1] + dz * k], [b[0] + dx * k, h - 0.1, b[1] + dz * k], [b[0] + dx * k, h, b[1] + dz * k], [a[0] + dx * k, h, a[1] + dz * k], [dx, 0, dz], () => [0.5, 0.5], (x, y, z) => { const l = this._shade(x + dx * 0.3, h, z + dz * 0.3); return [l[0] * 1.5 + 0.06, l[1] * 1.5 + 0.05, l[2] * 1.5 + 0.05]; });
       }
     }
-    for (const r of this.level.rooms || []) {
-      const z0 = oz + r.z * CELL, z1 = z0 + r.h * CELL, b = wallH - 0.6, w = 0.32;
-      for (let c = 1; c < r.w; c += 2) {
-        const x = ox + (r.x + c) * CELL, len = (z1 - z0) / CELL;
-        quad(side, [x - w, b, z0], [x + w, b, z0], [x + w, b, z1], [x - w, b, z1], [0, -1, 0], 0.16, len);
-        quad(side, [x + w, b, z1], [x + w, b, z0], [x + w, wallH, z0], [x + w, wallH, z1], [1, 0, 0], len, 0.15);
-        quad(side, [x - w, b, z0], [x - w, b, z1], [x - w, wallH, z1], [x - w, wallH, z0], [-1, 0, 0], len, 0.15);
-        for (const z of [z0, z1]) quad(side, [x - w, b, z], [x + w, b, z], [x + w, wallH, z], [x - w, wallH, z], [0, 0, z === z0 ? -1 : 1], 0.16, 0.15);
+    if (this.level.beams) for (const r of this.level.rooms || []) {
+      const H = this.ceil[this.idx(r.x + (r.w >> 1), r.z + (r.h >> 1))], z0 = oz + r.z * CELL, z1 = z0 + r.h * CELL, b = H - 0.6, w = 0.32; if (H < 5) continue;
+      for (let c = 2; c < r.w - 1; c += 3) {
+        const x = ox + (r.x + c) * CELL, lt = (px, y, pz) => this._shade(px, y, pz, 0), uv = (px, y, pz) => [(px - x + y) * 0.25, pz / CELL];
+        this._quad(side, [x - w, b, z0], [x + w, b, z0], [x + w, b, z1], [x - w, b, z1], [0, -1, 0], uv, lt); this._quad(side, [x + w, b, z1], [x + w, b, z0], [x + w, H, z0], [x + w, H, z1], [1, 0, 0], uv, lt); this._quad(side, [x - w, b, z0], [x - w, b, z1], [x - w, H, z1], [x - w, H, z0], [-1, 0, 0], uv, lt);
       }
     }
-    const add = (m, mat) => {
-      if (!m.idx.length) { mat.dispose(); return; }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(m.norm, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(m.uv, 2));
-      geo.setIndex(m.idx);
-      this.group.add(new THREE.Mesh(geo, mat));
-      this.disposables.push(geo, mat);
-    };
-    add(top, new THREE.MeshLambertMaterial({ map: textures.floor[palette.floor] }));
-    add(side, new THREE.MeshLambertMaterial({ map: textures.wall[palette.wall.B], side: THREE.DoubleSide }));
-    add(lip, new THREE.MeshBasicMaterial({ color: palette.lavaLight || 0xff8a3a }));
+    this._mesh(top, baked({ map: textures.floor[palette.floor] })); this._mesh(side, baked({ map: textures.plain[palette.wall.B], side: THREE.DoubleSide })); this._mesh(lip, baked({ color: 0xb8a090 }));
+    this._memo = null; this._memo = new Map();
   }
 
   // yaw that looks down the longest open line from (x,z), so a sector never starts nose-first against a wall
@@ -406,8 +430,10 @@ export class World {
   }
 
   update(dt, t) {
-    if (this.mural_mats) for (let i = 0; i < this.mural_mats.length; i++) this.mural_mats[i].emissiveIntensity = 0.7 + (this.beat || 0) * 0.8 + Math.sin(t * 1.7 + i * 2.1) * 0.3 + (Math.sin(t * 0.61 + i * 5) > 0.985 ? -0.7 : 0); // they breathe, and now and then they blink
-    if (this.torch_mat) this.torch_mat.opacity = 0.42 + (this.beat || 0) * 0.16 + Math.sin(t * 11) * 0.03 + Math.sin(t * 7.3 + 1) * 0.035;
+    if (this.mural_mats) for (let i = 0; i < this.mural_mats.length; i++) this.mural_mats[i].emissiveIntensity = 0.42 + Math.sin(t * 0.8 + i * 2.1) * 0.16 + (Math.sin(t * 0.41 + i * 5) > 0.985 ? -0.4 : 0); // they breathe, and now and then they blink
+    // the lights can be put out, and they come back when they feel like it
+    this.dark = Math.max(0, (this.dark || 0) - dt); const want = this.dark > 0 ? (Math.random() < 0.06 ? 0.5 : 0.03) : 1; BAKE_U.value += (want * (this.dim ?? 1) - BAKE_U.value) * Math.min(1, dt * (this.dark > 0 ? 16 : 2.2)); this.lit = BAKE_U.value
+    if (this.torch_mat) this.torch_mat.opacity = (0.5 + Math.sin(t * 11) * 0.05 + Math.sin(t * 7.3 + 1) * 0.06) * this.lit;
     if (this.lava_tex) {
       this.lava_tex.offset.x = t * 0.035 % 1;
       this.lava_tex.offset.y = (Math.sin(t * 0.6) * 0.02 + t * 0.02) % 1;
@@ -481,7 +507,6 @@ export class World {
   raycast3(ox_, oy, oz_, dx, dy, dz, range) {
     if (this.is_solid_at(ox_, oz_)) return 0;
     let max = range;
-    if (dy > 1e-4) max = Math.min(max, (this.wallH - 0.06 - oy) / dy);
     let cx = Math.floor((ox_ - this.ox) / CELL), cz = Math.floor((oz_ - this.oz) / CELL);
     const stepX = dx > 0 ? 1 : -1, stepZ = dz > 0 ? 1 : -1;
     const tDeltaX = dx !== 0 ? Math.abs(CELL / dx) : Infinity, tDeltaZ = dz !== 0 ? Math.abs(CELL / dz) : Infinity;
@@ -489,7 +514,9 @@ export class World {
     let tMaxZ = dz !== 0 ? (this.oz + (cz + (dz > 0 ? 1 : 0)) * CELL - oz_) / dz : Infinity;
     let t0 = 0;
     for (let guard = 0; guard < 512; guard++) {
-      const h = this.hgt[this.idx(cx, cz)], t1 = Math.min(tMaxX, tMaxZ);
+      const ci = this.idx(cx, cz), h = this.hgt[ci], up = this.ceil[ci], t1 = Math.min(tMaxX, tMaxZ);
+      if (t0 > 0 && oy + dy * t0 > up) return Math.min(max, t0);
+      if (dy > 1e-4) { const th = (up - 0.06 - oy) / dy; if (th <= t1) return Math.min(max, Math.max(t0, th)); }
       if (t0 > 0 && oy + dy * t0 < h) return Math.min(max, t0);
       if (dy < -1e-4) { const th = (h + 0.06 - oy) / dy; if (th <= t1) return Math.min(max, Math.max(t0, th)); }
       if (t1 >= max) return max;

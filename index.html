@@ -9,7 +9,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=04925e974f">
+<link rel="stylesheet" href="./styles.css?v=7b3f3f23b8">
 </head>
 <body>
 <div id="app">
@@ -27,6 +27,7 @@
     <div id="gunbar"><i></i></div>
     <div class="hurtdir"></div><div class="hurtdir"></div><div class="hurtdir"></div>
     <div id="popups"></div>
+    <div id="whisper"><b></b><span></span></div>
     <div id="chain" class="hidden">
       <div id="chain-count">×0</div>
       <div id="chain-tier">×1.00</div>
@@ -49,7 +50,7 @@
     <div id="risk"></div>
     <div id="gunlabel" class="hidden"></div>
     <div id="altarlabel" class="hidden"></div>
-    <div id="bossintro"><div class="bi-card"><div id="bi-name"></div><div id="bi-sub"></div></div></div>
+    <div id="bossintro"><div class="bi-card"><div id="bi-was"></div><div id="bi-name"></div><div id="bi-sub"></div></div></div>
     <div id="feed"></div>
     <div id="banner"><div id="banner-code"></div><div id="banner-name"></div><div id="banner-sub"></div></div>
     <div id="bossbar" class="hidden">
@@ -264,6 +265,7 @@
     <div class="cx-book">
       <div class="cx-head"><h2>CONTROLLER</h2><span><button id="pad-reset" class="mini-btn">RESET</button> <button id="pad-close" class="mini-btn">CLOSE</button></span></div>
       <div id="pad-status"></div>
+      <div id="pad-test"><canvas id="pt-l" width="96" height="96"></canvas><canvas id="pt-r" width="96" height="96"></canvas><div><p id="pt-text"></p><button id="pad-cal" class="mini-btn">CALIBRATE STICKS</button></div></div>
       <div id="pad-presets"></div><p id="pad-text"></p>
       <div class="pad-cols"><div><div id="pad-diagram"></div><div id="pad-sliders" class="settings"></div></div><div><div id="pad-binds"></div><p class="tip">Click an action, then press a button on the pad. If the button was taken, the two swap. MENU always pauses.</p></div></div>
     </div>
@@ -285,7 +287,7 @@
     </div>
   </div>
 </div>
-<script src="./dist/game.js?v=04925e974f"></script>
+<script src="./dist/game.js?v=7b3f3f23b8"></script>
 <script>
 // GitHub Pages lets browsers reuse this page for 10 minutes. Ask the server for the current one, and if it carries
 // another version stamp, reload once. Only from the title screen, so a run is never interrupted.

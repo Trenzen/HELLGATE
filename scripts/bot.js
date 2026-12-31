@@ -3,7 +3,7 @@
 //   await import('/scripts/bot.js'); await bot({ diff: 'slayer', runs: 2 })
 // It plays the campaign with imperfect aim, dodges some shots, and reports time, damage and deaths per sector.
 // Read it as a comparison between sectors and difficulties, not as a prediction of how a person will do.
-window.bot = async function bot({ diff = 'slayer', runs = 1, skill = 0.5, maxDeaths = 6, sectors = 7, limit = 420 } = {}) {
+window.bot = async function bot({ diff = 'slayer', runs = 1, skill = 0.5, maxDeaths = 6, sectors = 7, limit = 420, mode = 'campaign' } = {}) {
   const g = window.__game, G = g.G, P = G.player;
   const saved = { ...localStorage }, settings = { mode: G.modePick, diff: G.diffKey };
   const rows = [], errs = [];
@@ -29,7 +29,7 @@ window.bot = async function bot({ diff = 'slayer', runs = 1, skill = 0.5, maxDea
   }
 
   for (let run = 0; run < runs; run++) {
-    G.modePick = 'campaign'; G.diffKey = diff; g.start_run();
+    G.modePick = mode; G.diffKey = diff; g.start_run();
     let deaths = 0, row = null, errY = 0, errP = 0, strafe = 1, aimT = 0, seen = null, tick = 0, prevHp = 100;
     const fresh = () => ({ run, sector: G.levelIndex + 1, time: 0, dmg: 0, deaths: 0, lowest: 100, shots: 0, hits: 0, killers: {} });
     row = fresh();
@@ -38,7 +38,7 @@ window.bot = async function bot({ diff = 'slayer', runs = 1, skill = 0.5, maxDea
         clear_keys();
         if (G.state === 'dead') { deaths++; row.deaths++; if (G.keeper) { row.gateDeaths = (row.gateDeaths || 0) + 1; row.left = (row.left || '') + ' ' + Math.round(G.keeper.hp / G.keeper.maxHp * 100) + '%'; } if (row.deaths >= maxDeaths) { row.quit = true; rows.push(row); break; } g.retry_flow(); prevHp = P.hp; continue; }
         if (G.state === 'clear') { rows.push({ ...row, end: Math.round(P.hp) }); if (G.levelIndex + 1 >= sectors) break; g.next_level(); row = fresh(); prevHp = P.hp; continue; }
-        if (G.state === 'pact') { g.next_pact(); row = fresh(); prevHp = P.hp; continue; }
+        if (G.state === 'pact') { if (row.time > 0 && mode === 'campaign') rows.push({ ...row, end: Math.round(P.hp) }); g.next_pact(); row = fresh(); prevHp = P.hp; continue; }
         if (G.state === 'victory') { rows.push({ ...row, end: Math.round(P.hp) }); break; }
         g.step(1); if (G.state === 'paused') g.resume_game();
         await new Promise((r) => setTimeout(r, 20)); continue; // the clear screen arrives on a real timer
@@ -61,7 +61,7 @@ window.bot = async function bot({ diff = 'slayer', runs = 1, skill = 0.5, maxDea
         if (P.hp < 55) goal = near((t) => /health|med|stim|soul|mega/i.test(t));
         if (!goal) goal = near((t) => g.WEAPONS[t] && !owned[t]);
         if (!goal && A.ripper + A.shells * 4 + A.vulcan < 80) goal = near((t) => /ammo|clip|shell|belt|bullet|slug/i.test(t));
-        if (!goal) goal = G.sector.stage === 'open' || G.sector.stage === 'summon' ? W.exit : foe || G.enemies.filter((e) => e.alive).sort((a, b) => dist(a) - dist(b))[0] || G.vents.find((v) => v.alive) || W.exit;
+        if (!goal) goal = G.sector.stage === 'open' || G.sector.stage === 'summon' ? W.exit : foe || G.enemies.filter((e) => e.alive && (!g.DIRECTOR.shut || e.trap)).sort((a, b) => dist(a) - dist(b))[0] || G.vents.find((v) => v.alive) || W.exit;
         let [dx, dz, up] = path_dir(W, goal.x, goal.z), l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
         if (foe) {
           // hold a fighting distance and circle
@@ -72,6 +72,7 @@ window.bot = async function bot({ diff = 'slayer', runs = 1, skill = 0.5, maxDea
           const ml = Math.hypot(mx, mz) || 1, ax = P.x + mx / ml * 2.4, az = P.z + mz / ml * 2.4;
           if (W.is_solid_at(ax, az) || W.is_lava_cell(W.cell_of(ax, az).cx, W.cell_of(ax, az).cz)) strafe *= -1; else { dx = mx / ml; dz = mz / ml; }
         }
+        const K = G.keeper, hint = K && K.hint; if (hint && hint !== 'still') { const hx = hint.x ?? P.x, hz = hint.z ?? P.z, hl = Math.hypot(hx - P.x, hz - P.z); if (hl > 1) { dx = (hx - P.x) / hl; dz = (hz - P.z) / hl; if (hl > 7 && Math.random() < skill * 0.3) g.do_dash(); } else dx = dz = 0; }
         // step out of marked ground
         const m = g.BOSS.meteors.find((q) => Math.hypot(q.x - P.x, q.z - P.z) < q.r + 0.8);
         if (m && Math.random() < 0.35 + skill * 0.6) { const l2 = Math.hypot(P.x - m.x, P.z - m.z) || 1; dx = (P.x - m.x) / l2 || 1; dz = (P.z - m.z) / l2; if (m.delay - m.t < 0.4 && Math.random() < skill) g.do_dash(); }
@@ -83,7 +84,7 @@ window.bot = async function bot({ diff = 'slayer', runs = 1, skill = 0.5, maxDea
         const s = Math.sin(P.yaw), c = Math.cos(P.yaw), f = -dx * s - dz * c, r = dx * c - dz * s;
         if (f > 0.35) g.set_key('KeyW', true); if (f < -0.35) g.set_key('KeyS', true);
         if (r > 0.35) g.set_key('KeyD', true); if (r < -0.35) g.set_key('KeyA', true);
-        if (up && !foe) g.do_jump();
+        if (up && !foe) g.do_jump(); if (hint === 'still' && Math.random() < 0.55 + skill * 0.4) clear_keys();
         // guns, after a reaction delay
         if (tgt) {
           const best = fd < 6.5 && A.fuel > 0 && owned.pyre ? 'pyre' : fd < 9 && A.shells > 0 && owned.scattergun ? 'scattergun' : foe && (foe.def.boss || foe.type === 'brute') && A.slugs > 0 && owned.railgun ? 'railgun' : A.vulcan > 0 && owned.vulcan ? 'vulcan' : A.ripper > 0 ? 'ripper' : A.shells > 0 && owned.scattergun ? 'scattergun' : 'ripper';
@@ -93,7 +94,7 @@ window.bot = async function bot({ diff = 'slayer', runs = 1, skill = 0.5, maxDea
         if (foe && g.find_rip_target && g.find_rip_target() && Math.random() < 0.5) g.try_rip();
         // dodges it sometimes misses
         const danger = G.projectiles.some((p) => { const d = Math.hypot(p.x - P.x, p.z - P.z); return d < 5 && (p.vx * (P.x - p.x) + p.vz * (P.z - p.z)) > 0; }) || (foe && fd < 3.6);
-        if (danger && Math.random() < 0.2 + skill * 0.3) g.do_dash();
+        if (danger && hint !== 'still' && Math.random() < 0.2 + skill * 0.3) g.do_dash();
         if (G.waves.some((w) => w.delay <= 0 && Math.abs(Math.hypot(P.x - w.x, P.z - w.z) - w.r) < 3.5) && Math.random() < 0.3 + skill * 0.4) g.do_jump();
       }
       try { g.step(1); } catch (e) { errs.push(String(e.stack).slice(0, 300)); if (errs.length > 5) break; }

@@ -1,8 +1,8 @@
-// HELLGATE audio: every sound is synthesized live through WebAudio. No samples.
-// SFX are one-shot synth voices; the soundtrack is a look-ahead step sequencer
-// driving distorted power-chord chugs, double-kick, snare and hat.
+// HELLGATE audio. Recordings (samples.js) come first; under and behind them sits a full synth: one voice for every
+// sound, and a step sequencer that can play the whole score by itself if the music files are missing.
 
 import { SCORE, SONGS } from './score.js';
+import { SAMPLES } from './samples.js';
 
 export class AudioEngine {
   constructor() {
@@ -50,6 +50,7 @@ export class AudioEngine {
     for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1; curve[i] = Math.tanh(x * 5.5); }
     this._dist = curve;
     this._next = ctx.currentTime + 0.08;
+    this._boot_samples();
     this._apply_music_gain();
     this._timer = setInterval(() => this._tick(), 25);
   }
@@ -114,8 +115,8 @@ export class AudioEngine {
   // ------------------------------------------------------------ SFX
   play(name, vol = 1, pitch = 1) {
     if (!this.enabled || !this.ctx || this.muted) return;
-    const fn = SFX[name];
-    if (fn) { this.resume(); fn(this, vol, pitch); }
+    this.resume(); const under = this._sample(name, vol, pitch), fn = SFX[name];
+    if (fn && under !== 0) fn(this, under < 0 ? vol : vol * under, pitch);
   }
 
   // same voice, placed: pan -1 (left) .. 1 (right); sounds from behind are muffled so you know to turn
@@ -156,6 +157,7 @@ export class AudioEngine {
   _tick() {
     if (!this.ctx || this.ctx.state !== 'running') return;
     this._fade_loops();
+    if (this._mix()) { this._next = this.ctx.currentTime + 0.05; return; }
     const tr = this._song();
     if (tr !== this._was) { this._was = tr; const s = this._held || 0; this._held = tr.dirge ? this._step : 0; this._step = tr.dirge ? 0 : this._step && s ? s - s % 64 : 0; } // the fight picks up where the pause left it
     const stepDur = 60 / tr.bpm / 4;
@@ -218,7 +220,7 @@ export class AudioEngine {
   }
 }
 
-Object.assign(AudioEngine.prototype, SCORE);
+Object.assign(AudioEngine.prototype, SCORE, SAMPLES);
 
 // Each SFX receives (engine, volume, pitch).
 const SFX = {
@@ -320,7 +322,7 @@ const SFX = {
   matron_roar(a, v, p = 1) { for (let i = 0; i < 6; i++) a._tone('sawtooth', (380 + i * 60) * p, 120 * p, 0.12, 0.22 * v, { lp: 1900, delay: i * 0.06 }); a._tone('sawtooth', 130 * p, 46 * p, 0.8, 0.4 * v, { lp: 800 }); a._noise_hit(0.7, 0.45 * v, { f0: 2400 * p, f1: 500, q: 2.4 }); },
   judge_roar(a, v, p = 1) { a._tone('sawtooth', 82 * p, 40 * p, 1, 0.55 * v, { lp: 520 }); a._tone('square', 55 * p, 41 * p, 1, 0.4 * v, { lp: 340 }); for (const f of [220, 331, 549, 742]) a._tone('triangle', f * p, f * p * 0.99, 1.5, 0.16 * v); a._noise_hit(0.12, 0.6 * v, { f0: 2600, q: 1 }); },
   clang(a, v, p = 1) { a._tone('triangle', 1240 * p, 1180 * p, 0.3, 0.35 * v); a._tone('triangle', 1870 * p, 1800 * p, 0.2, 0.22 * v); a._noise_hit(0.04, 0.5 * v, { f0: 3800, q: 1 }); },
-  chain(a, v) { for (let i = 0; i < 9; i++) a._noise_hit(0.03, 0.5 * v, { f0: 3000 + (i % 3) * 700, q: 3, delay: i * 0.045 }); a._tone('sawtooth', 320, 60, 0.3, 0.3 * v, { lp: 1400 }); },
+  hookchain(a, v) { for (let i = 0; i < 9; i++) a._noise_hit(0.03, 0.5 * v, { f0: 3000 + (i % 3) * 700, q: 3, delay: i * 0.045 }); a._tone('sawtooth', 320, 60, 0.3, 0.3 * v, { lp: 1400 }); },
   blade(a, v, p = 1) { a._tone('triangle', 2600 * p, 3600 * p, 0.7, 0.16 * v); a._noise_hit(0.7, 0.3 * v, { f0: 1800, f1: 6000, q: 3 }); a._tone('sine', 90, 40, 0.3, 0.5 * v, { delay: 0.85 }); },
   spit(a, v, p = 1) { a._noise_hit(0.12, 0.5 * v, { f0: 700 * p, f1: 1700 * p, q: 2.2 }); a._tone('sine', 340 * p, 120 * p, 0.14, 0.5 * v); },
   hatch(a, v, p = 1) { a._noise_hit(0.3, 0.6 * v, { f0: 1100 * p, f1: 240, q: 1.6 }); a._tone('sine', 190 * p, 60, 0.25, 0.6 * v); for (let i = 0; i < 4; i++) a._tone('sawtooth', 700 * p, 900 * p, 0.05, 0.12 * v, { lp: 2400, delay: 0.1 + i * 0.06 }); },

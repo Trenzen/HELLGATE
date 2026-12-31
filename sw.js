@@ -1,7 +1,7 @@
 // HELLGATE service worker: offline play that never gets stuck on an old build.
 // Network-first: the latest deploy loads on every visit; the cache only answers when the network is down.
 // VERSION is stamped by scripts/build.mjs. Do not edit it by hand.
-const VERSION = '04925e974f';
+const VERSION = '7b3f3f23b8';
 const CACHE = 'hellgate-' + VERSION;
 const ASSETS = [
   './',

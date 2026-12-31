@@ -9,8 +9,10 @@ import { AudioEngine } from './audio.js';
 import { World } from './world.js';
 import { VFX } from './vfx.js';
 import { mulberry32, hash_str, date_seed, date_key, prev_date_seed } from './rng.js';
+import { ECHOES, INTROS, ENDING, ghost_canvas } from './lore.js';
 import { generate_level, level_seed } from './gen.js';
 import { RARITY, roll_mod, mod_score, mod_text, apply_mod } from './guns.js';
+import { create_director } from './director.js';
 import { create_bosses } from './boss.js';
 import { Post, BulletHoles } from './post.js';
 import { create_risk, SINS } from './risk.js';
@@ -168,23 +170,20 @@ const DIFF_ORDER = ['grunt', 'slayer', 'berserk', 'ironsoul', 'nightmare'];
 
 const TITHE = { grunt: 1, imp: 1, brute: 2, tyrant: 5, warden: 5, seraph: 5, matron: 5, judge: 5, tomb: 0, eye: 0, egg: 0, hound: 1, wisp: 1 };
 const SCORE = { grunt: 100, imp: 120, brute: 300, tyrant: 800, warden: 850, seraph: 900, matron: 900, judge: 950, tomb: 150, eye: 150, egg: 80, hound: 200, wisp: 180 };
-const TITHE_FRACTION = 0.72;
+const TITHE_NEED = 46, TITHE_STEP = 6; // about a minute of killing, whatever the map
 const EASE_IN = [0.75, 0.88]; // demon damage in the first two sectors, while you learn the guns
 const ENTRY = { hp: 50, retryHp: 75, ripper: 75, rockets: 4 }; // least you ever start a sector with
 const CHAIN_WINDOW = 2.4;
 const CHAIN_TIERS = [[3, 1.25], [6, 1.5], [10, 2], [15, 2.5], [25, 3]];
 const CHAIN_MILESTONES = [5, 10, 15, 25];
 const OVERCHARGE_RATE = 0.65; // fire-rate multiplier while Overcharge is live
-const PRESSURE_RATE = 1.6; // per second
+const PRESSURE_RATE = 1.15; // per second
 const PRESSURE_VENT = { grunt: 7, imp: 7, brute: 12, tyrant: 25, warden: 25, seraph: 25, matron: 25, judge: 25, hound: 4, wisp: 6, vent: 10 };
 // RIP opens up earlier so the finisher bar fills in a couple of magazines, not a whole fight.
 const RIP = { range: 3.6, cone: 0.62, cd: 0.7, lunge: 1.5, shoveDmg: 20, shoveDist: 2.4 };
 const EMBER_RIP = { grunt: 0.48, imp: 0.48, brute: 0.44, tyrant: 0.24, warden: 0.24, seraph: 0.24, matron: 0.24, judge: 0.24, tomb: 0.01, eye: 0.01, egg: 0.01, hound: 0.52, wisp: 0.5 };
-const SURGE_TYPES = { houndChance: 0.5, impChance: 0.28 }; // the rest are grunts
-// lock-down cycles per sector: the arena can trigger twice, with a breather between
-const LOCKDOWN_CYCLES = 2, LOCKDOWN_COOLDOWN = 28;
 // vent cadence: faster spawns, always in batches of 1-2, capped so the budget never runs away
-const VENT_INTERVAL = 2.7, VENT_CAP = 5, VENT_BATCH_EVERY = 3;
+const VENT_INTERVAL = 4, VENT_CAP = 3, VENT_BATCH_EVERY = 3;
 // after this many births a vent is spent and only trickles, so clearing a sector is always possible
 const VENT_BROOD = 6, VENT_SPENT_MUL = 4;
 // drop pity: after this many dry kills a drop is forced
@@ -280,7 +279,7 @@ const dom = {
   hud: $('hud'), menu: $('menu'), pause: $('pause'), clear: $('clear'), dead: $('dead'), victory: $('victory'),
   fade: $('fade'), hurt: $('hurt'), pickflash: $('pickflash'), lavaflash: $('lavaflash'),
   crosshair: $('crosshair'), gunbar: $('gunbar'), feed: $('feed'), banner: $('banner'), bannerCode: $('banner-code'), bannerName: $('banner-name'), bannerSub: $('banner-sub'),
-  bossbar: $('bossbar'), bossName: $('boss-name'), bossFill: $('boss-fill'), bossPoise: $('boss-poise'), bossIntro: $('bossintro'), biName: $('bi-name'), biSub: $('bi-sub'),
+  bossbar: $('bossbar'), bossName: $('boss-name'), bossFill: $('boss-fill'), bossPoise: $('boss-poise'), bossIntro: $('bossintro'), biName: $('bi-name'), biSub: $('bi-sub'), biWas: $('bi-was'),
   objective: $('objective'), waypoint: $('waypoint'), wayText: $('way-text'), wayRing: $('descend'), gunLabel: $('gunlabel'), pactKicker: $('pact-kicker'), pactTitle: document.querySelector('.pact-title'), pactSub: document.querySelector('.pact-sub'),
   lockhint: $('lockhint'), statusbar: $('statusbar'), primarySlots: $('primary-slots'), secondarySlots: $('secondary-slots'),
   hpNum: $('hp-num'), armorNum: $('armor-num'), ammoNum: $('ammo-num'), ammoLabel: $('ammo-label'), weaponName: $('weapon-name'),
@@ -315,7 +314,7 @@ scene.add(camera);
 const ambient = new THREE.AmbientLight(0xffffff, 1.0);
 scene.add(ambient);
 // lights whose count never changes during play (avoids shader recompiles)
-const playerLight = new THREE.PointLight(0xffc089, 34, 26, 1.5);
+const playerLight = new THREE.PointLight(0xffc89a, 17, 24, 1.35);
 playerLight.position.set(0, 30, 0);
 scene.add(playerLight);
 const muzzleLight = new THREE.PointLight(0xffa850, 0, 30, 1.6);
@@ -746,7 +745,8 @@ let lastTs = 0, hudDirty = true;
 const feedTimers = [];
 function say(text, kind = '', ttl = 3200) {
   if (!dom.feed) return;
-  while (dom.feed.children.length >= 4) dom.feed.removeChild(dom.feed.firstChild);
+  for (const c of dom.feed.children) if (c.textContent === text) return;
+  while (dom.feed.children.length >= 2) dom.feed.removeChild(dom.feed.firstChild);
   const el = document.createElement('div');
   el.className = 'feed-item' + (kind ? ' ' + kind : '');
   el.textContent = text;
@@ -828,7 +828,7 @@ function update_hud(force = false) {
     const label = boss.title || boss.def.label;
     if (hudCache.bossName !== label) { dom.bossName.textContent = label; hudCache.bossName = label; dom.bossbar.classList.toggle('keeper', !!boss.gk); }
     if (boss.gk) {
-      const po = Math.round(clamp(boss.poise / boss.poiseMax, 0, 1) * 100) + '%', st = boss.introT > 0 || boss.breakT > 0 ? 'guard' : boss.stagT > 0 ? 'stagger' : '';
+      const po = Math.round(clamp(boss.poise / boss.poiseMax, 0, 1) * 100) + '%', st = boss.introT > 0 || boss.breakT > 0 || boss.ordeal ? 'guard' : boss.stagT > 0 ? 'stagger' : '';
       if (hudCache.poise !== po) { hudCache.poise = po; dom.bossPoise.style.width = po; }
       if (hudCache.bossSt !== st) { hudCache.bossSt = st; dom.bossbar.classList.toggle('guard', st === 'guard'); dom.bossbar.classList.toggle('stagger', st === 'stagger'); }
     }
@@ -927,7 +927,7 @@ function sync_objective() {
   if (S && G.mode === 'campaign') {
     if (S.stage === 'feed') t = 'FEED THE GATE — ' + Math.max(0, S.need - S.tithe) + ' TITHE OWED';
     else if (S.stage === 'summon') t = 'ENTER THE GATE HALL';
-    else if (S.stage === 'fight') t = 'KILL THE GATEKEEPER';
+    else if (S.stage === 'fight') t = G.keeper && G.keeper.ordeal ? 'IT CANNOT BE HURT — SURVIVE THE ROOM' : 'KILL THE GATEKEEPER';
     else t = G.exitHold > 0 ? 'DESCENDING…' : 'STAND IN THE GATE TO DESCEND';
   }
   if (t !== objShown) { objShown = t; dom.objective.textContent = t; dom.objective.classList.toggle('hidden', !t); dom.objective.classList.remove('new'); void dom.objective.offsetWidth; dom.objective.classList.add('new'); }
@@ -1024,8 +1024,9 @@ function cleanup_level() {
     if (p.mat) p.mat.dispose();
   }
   G.enemies = []; G.corpses = []; G.pickups = []; G.projectiles = []; G.rockets = []; G.explosions = [];
-  BOSS.clear(); holes.clear(); G.keeper = null;
+  BOSS.clear(); DIRECTOR.clear(); holes.clear(); G.keeper = null;
   for (const s of G.dmgNums) s.el.remove(); G.dmgNums = [];
+  for (const g of G.ghosts || []) { entityGroup.remove(g.sp); g.sp.material.dispose(); } G.ghosts = [];
   G.barrels = []; G.vents = []; G.fuses = []; G.pads = []; G.sector = null; clear_waves();
   clear_popups();
 }
@@ -1047,10 +1048,11 @@ function load_level(index) {
   G.swUsed = false; if (G.checkpoint && G.checkpoint.index !== index) G.checkpoint = null;
   scene.background = new THREE.Color(level.clearColor);
   // demons must read at the far end of a hall: lift the base light and push the fog back, keep the sector's colour
-  scene.fog = new THREE.Fog(level.fogColor, level.fogNear * 1.25 * (om.fog || 1), level.fogFar * 1.25 * (om.fog || 1));
+  const air = { tight: 0.7, mid: 1.1, huge: 1.75 }[level.size] || 1;
+  scene.fog = new THREE.Fog(level.fogColor, level.fogNear * 0.7 * (om.fog || 1), level.fogFar * air * (om.fog || 1));
   ambient.color.setHex(level.ambient);
-  ambient.intensity = level.ambientI * 1.4 * (om.light || 1) * (level.dress ? level.dress.light : 1);
-  G.world = new World(scene, index, level, textures);
+  ambient.intensity = 0.13 * (om.light || 1);
+  G.world = new World(scene, index, level, textures); G.world.dim = om.light || 1;
   const endlessMode = G.mode !== 'campaign';
   const useRng = G.rng ? R : Math.random;
   const sectorHp = 1 + 0.06 * index;
@@ -1058,7 +1060,10 @@ function load_level(index) {
     const rooms = G.world.boss_rooms || [];
     // the Cathedral belongs to the Warden; sectors with several bosses alternate, so no two halls in a row fight the same
     let bossN = 0;
-    for (const s of G.world.enemy_spawns) {
+    // only the nearest few are up when you land. The rest of the map's demons are the director's, and arrive in squads
+    const sp = G.world.spawn, by = G.world.enemy_spawns.slice().sort((a, b) => Math.hypot(a.x - sp.x, a.z - sp.z) - Math.hypot(b.x - sp.x, b.z - sp.z)), first = 4 + Math.min(2, Math.floor(index / 2)) - (G.diffKey === 'grunt' ? 1 : 0);
+    level.reserve = by.slice(first).filter((s) => s.type !== 'tyrant').flatMap((s) => (om.crowd && Math.random() < om.crowd ? [s.type, s.type] : [s.type]));
+    for (const s of by.slice(0, first)) {
       const kind = s.type === 'tyrant' && (index === 3 || bossN++ % 2 === 1) ? 'warden' : s.type;
       const elite = s.type !== 'tyrant' && useRng() < G.diff.elite + (om.elite || 0);
       const volatile = (s.type === 'imp' && useRng() < 0.15) || (s.type !== 'tyrant' && useRng() < (om.volatile || 0));
@@ -1069,7 +1074,8 @@ function load_level(index) {
         }
       }
       const hpMul = s.type === 'tyrant' ? 1 + 0.04 * index : sectorHp;
-      spawn_enemy(kind, s.x, s.z, { elite, volatile, hpMul: hpMul * (s.type === 'tyrant' ? 1 : om.hp || 1), bossRoom });
+      const opts = { elite, volatile, hpMul: hpMul * (s.type === 'tyrant' ? 1 : om.hp || 1), bossRoom };
+      spawn_enemy(kind, s.x, s.z, { ...opts, aware: true }); // they heard the lift
       if (om.crowd && s.type !== 'tyrant' && Math.random() < om.crowd) {
         const a = rand(0, TAU), x = s.x + Math.cos(a) * 1.5, z = s.z + Math.sin(a) * 1.5;
         if (enemy_standable(x, z, 0.8)) spawn_enemy(kind, x, z, { hpMul: hpMul * om.hp });
@@ -1090,13 +1096,10 @@ function load_level(index) {
   }
   for (const s of G.world.pad_spawns) spawn_pad(s.x, s.z);
   if (!endlessMode) for (const s of G.world.vent_spawns) spawn_vent(s.x, s.z);
-  const L = G.world.lockdown;
-  let baseTithe = 0;
-  for (const e of G.enemies) baseTithe += TITHE[e.type] || 1;
+  if (!endlessMode) place_echoes(level, index);
   G.sector = {
-    need: endlessMode ? 0 : Math.max(1, Math.round(baseTithe * TITHE_FRACTION)), tithe: 0, stage: endlessMode ? 'waves' : 'feed', open: false, openedAt: 0, openT: 0,
+    need: endlessMode ? 0 : Math.round((TITHE_NEED + TITHE_STEP * index) * (om.crowd ? 1.15 : 1)), tithe: 0, stage: endlessMode ? 'waves' : 'feed', open: false, openedAt: 0, openT: 0,
     pressure: 18, surgeT: 0, surgeN: 0, lastKillT: -9, multi: 0, milestone: {},
-    lockdown: (!endlessMode && L) ? { x: L.x, z: L.z, state: 'idle', wave: 0, waveT: 0, queue: [], cycles: 0, cooldownT: 0, maxCycles: LOCKDOWN_CYCLES } : null,
   };
 
   const p = G.player;
@@ -1114,7 +1117,7 @@ function load_level(index) {
   G.spin = 0; G.spinIdle = 0; G.recoil = 0; G.recoilPitch = 0; G.recoilYaw = 0; G.bloom = 0; G.burst = 0; G.burstT = 0; G.bobPhase = 0; G.bobAmt = 0; G.stepDist = 0; G.swayX = 0; G.swayY = 0;
   G.weaponCd = 0; G.secCd = 0; G.switchT = 1; G.weaponFlashT = 0; G.weaponFlashMax = 0.06;
   G.viewId = G.weapons.primary; G.viewHoldT = 0; G.primBuf = 0; G.secBuf = 0;
-  G.bossEnemy = null;
+  G.bossEnemy = null; audio.tension = Math.min(audio.tension || 0, 0.25); G.rally = 0; G.rallyT = 0; G.farT = 5; G.scareT = 0; dom.whisper.classList.remove('on');
   beams.clear(); particles.clear(); ribs.clear();
   G.charge = G.ovh = G.jamT = G.rev = 0; G.novas = []; G.fires = []; G.sawHot = 0;
   vfx.clear();
@@ -1134,9 +1137,10 @@ function load_level(index) {
   hudDirty = true;
   hudCache.hp = -2; hudCache.kills = -1; hudCache.bossShown = null; hudCache.bossName = '';
   rebuild_slots();
-  RISK.setup(index); dom.hud.classList.toggle('blindfold', RISK.sin('blind'));
+  RISK.setup(index); DIRECTOR.setup(); dom.hud.classList.toggle('blindfold', RISK.sin('blind'));
   update_hud(true);
-  audio.set_track(level.music);
+  audio.set_track(level.music); audio.floor = { metal: 'metal', grate: 'metal', ash: 'wet' }[G.world.palette.floor] || 'stone';
+  audio.set_scene({ amb: G.state === 'title' ? 'title' : 'amb' + index, war: 'war' + index, size: level.size || 'mid' });
 }
 
 // empty the rows so refresh_slots recreates them and re-collects the elements it toggles
@@ -1271,9 +1275,6 @@ function blink_enemy(e) {
   }
 }
 
-function is_elite_roll() {
-  return Math.random() < G.diff.elite;
-}
 
 const KNOCK = { grunt: 1, imp: 1, hound: 1.25, wisp: 1.4, brute: 0.4, tyrant: 0.08, warden: 0.08, seraph: 0.08, matron: 0.08, judge: 0.05, tomb: 0, eye: 0, egg: 0 };
 // impulse in m/s along (dx,dz); also squashes the sprite so the hit reads even when the body barely moves
@@ -1316,12 +1317,12 @@ function alert_enemy(e) {
   e.aware = true;
   e.state = 'chase';
   e.attackCd = Math.max(e.attackCd, rand(0.45, 0.95));
-  if (e.breed && !e.curse && dist_to_player(e.x, e.z) < 24) popup_world(e.x, e.y + e.height + 0.8, e.z, e.def.label, 'cyan', 1.2, 17);
   if (e.curse) popup_world(e.x, e.y + e.height + 0.8, e.z, CURSES[e.curse].label, 'gold', 1.3, 20);
   if (e.def.boss) { audio.play(boss_roar(e), 0.95, 1); G.shake = Math.max(G.shake, 0.35); }
-  else if (e.type === 'brute') sfx_at('brute_growl', e.x, e.z, 0.7, rand(0.85, 1.05));
-  else if (e.type === 'hound') sfx_at('howl', e.x, e.z, 0.65, rand(0.95, 1.15));
+  else if (audio.voice_name(e.type, 'see')) voice(e, 'see', 0.8);
 }
+// every kind of demon has its own throat
+function voice(e, what, vol) { sfx_at(audio.voice_name(e.type, what), e.x, e.z, vol, rand(0.9, 1.1) / Math.sqrt(e.size || 1)); }
 
 function alert_noise(x, z, radius) {
   for (const e of G.enemies) {
@@ -1382,7 +1383,7 @@ function add_tithe(n, e) {
     S.stage = 'summon';
     G.world.set_exit_state('summon');
     audio.play('tithe', 0.95, 1); audio.play('surge', 0.7, 0.7);
-    say('TITHE PAID — SOMETHING CLIMBS TOWARD THE GATE. Enter the gate hall when you are ready.', 'good', 6500);
+    say('TITHE PAID — GET TO THE GATE HALL. They will not stop coming until you do.', 'good', 5000); BOSS.call();
     popup_screen('THE KEEPER STIRS', 'gold', window.innerWidth / 2, window.innerHeight * 0.27, 1.7, 36);
     G.shake = Math.max(G.shake, 0.3);
     if (e) popup_world(e.x, e.y + e.height + 1.4, e.z, 'TITHE', 'gold', 1.1, 24);
@@ -1554,7 +1555,7 @@ function kill_enemy(e, dx = 0, dz = 0, cause = {}) {
     vfx.streak(e.x, 2.2, e.z, 0, 1, 0, [1, 0.7, 0.3], { len: 7, life: 0.3, n: 5, speed: 0, spread: 1 });
     G.flashT = Math.max(G.flashT, 0.2);
   } else {
-    sfx_at('enemy_die', e.x, e.z, e.type === 'brute' ? 0.9 : 0.68, e.def.pitch * rand(0.92, 1.08));
+    voice(e, 'die', e.type === 'brute' ? 1 : 0.8); sfx_at('gib', e.x, e.z, pk === 'explosion' || pk === 'rip' ? 0.9 : 0.55, rand(0.85, 1.15));
     const gy = e.y + e.height * 0.55;
     particles.burst(e.x, gy, e.z, 14, { speed: 4.5, life: 0.5, up: 1.4, cols: [[0.75, 0.05, 0.03], [0.5, 0.02, 0.02], [0.9, 0.2, 0.06]] });
     const gore = e.type === 'brute' ? 24 : e.type === 'hound' ? 9 : 14;
@@ -1582,7 +1583,7 @@ function kill_enemy(e, dx = 0, dz = 0, cause = {}) {
   if (playerKill && S) {
     // ---- chain: kill opens/refreshes a window, each kill inside it +1
     if (G.chainT > 0) G.chain++; else { G.chain = 1; S.milestone = {}; }
-    G.chainT = CHAIN_WINDOW + (has_pact('cool_head') ? 0.4 : 0);
+    DIRECTOR.on_kill(); G.chainT = CHAIN_WINDOW + (has_pact('cool_head') ? 0.4 : 0);
     if (G.chain > G.lv.bestChain) G.lv.bestChain = G.chain;
     if (G.chain > G.run.bestChain) G.run.bestChain = G.chain;
 
@@ -1721,6 +1722,7 @@ function damage_enemy(e, dmg, dx, dz, kind = 'bullet', cause = null) {
     dmg = BOSS.take(e, dmg, kind, cause && cause.crit);
     if (dmg <= 0) { vfx.sparks(e.x - dx * e.radius, e.y + e.height * 0.6, e.z - dz * e.radius, -dx, 0.4, -dz, [1, 0.9, 0.7], 3); return; }
   } else e.hp -= dmg;
+  rally_hit(e, dmg);
   dmg_number(e, dmg, cause && cause.lucky ? 'lucky' : cause && cause.crit ? 'crit' : kind === 'burn' ? 'burn' : '');
   e.flash = kind === 'burn' ? 0.05 : 0.12;
   if (kind === 'burn') { if (e.hp <= 0 && !e.gk) kill_enemy(e, dx, dz, { type: 'burn' }); return; }
@@ -1755,7 +1757,7 @@ function damage_enemy(e, dmg, dx, dz, kind = 'bullet', cause = null) {
   }
   if (kind !== 'explosion' && Math.random() < e.def.pain) {
     e.state = 'pain'; e.stateT = e.type === 'brute' ? 0.1 : 0.17;
-    sfx_at('enemy_pain', e.x, e.z, 0.65, e.def.pitch * rand(0.93, 1.08));
+    voice(e, 'hurt', 0.65);
   }
 }
 
@@ -1809,7 +1811,14 @@ function update_dmg_numbers(rdt) {
   }
 }
 
+// a demon is as visible as the light it stands in, and yours reaches a little way: far ones are shapes in the dark
+function light_on(e, dt) {
+  const near = clamp(1 - dist_to_player(e.x, e.z) / 19, 0, 1), want = clamp(0.26 + G.world.light_at(e.x, e.z) * 0.85 * G.world.lit + near * 0.75, 0.26, 1);
+  e.lum = e.lum === undefined ? want : e.lum + (want - e.lum) * Math.min(1, dt * 6); return e.lum;
+}
 function update_enemy_visual(e, dt) {
+  const lum = e.alive ? light_on(e, dt) : e.lum || 1;
+  if (e.flash <= 0) e.mat.color.setRGB(e.tint[0] * lum, e.tint[1] * lum, e.tint[2] * lum);
   if (e.flash > 0) {
     e.flash = Math.max(0, e.flash - dt);
     // overbright, not tinted: a hit should pop white-hot against the dark
@@ -1844,6 +1853,7 @@ function update_enemy_visual(e, dt) {
   let sx = 1 + e.sq + wind * 0.1 - (run ? Math.abs(gait) * 0.03 : 0), sy = 1 - e.sq * 0.85 - wind * 0.09 + (run ? Math.abs(gait) * 0.04 : 0);
   if (e.gk && e.rise < 1) { sy *= Math.max(0.03, ease_back(e.rise)); sx *= 1.4 - 0.4 * e.rise; }
   if (e.spawnT > 0) { const g = ease_back(1 - e.spawnT / Math.max(e.spawnMax, e.spawnT)); sy *= Math.max(0.04, g); sx *= 1.5 - 0.5 * g; }
+  if (e.height > 3 && !e.def.fly) { const room = G.world.ceil_at(e.x, e.z) - (e.y - G.world.floor_at(e.x, e.z)) - 0.15; e.stoop = (e.stoop || 1) + (Math.min(1, room / e.height) - (e.stoop || 1)) * Math.min(1, dt * 8); sy *= e.stoop; }
   const bob = run ? Math.abs(gait) * 0.11 : Math.sin(G.time * 1.6 + e.x) * 0.025;
   e.sprite.scale.set(e.sprW * sx, e.height * sy, 1);
   e.mat.rotation = run && !e.def.fly ? gait * (e.def.boss ? 0.025 : 0.055) : 0;
@@ -1977,6 +1987,7 @@ function pickup_apply(p) {
   }
   say(msg, kind, 2400);
   audio.play(sfx, 0.85, 1);
+  if (WEAPONS[p.type] && G.mode === 'campaign' && G.sector && G.sector.stage === 'feed' && !DIRECTOR.shut) DIRECTOR.surge(3); // they heard you rack it
   if (sfx === 'weapon_pickup') {
     dom.pickflash.classList.add('on');
     setTimeout(() => dom.pickflash.classList.remove('on'), 90);
@@ -2196,7 +2207,7 @@ function update_vent(v, dt) {
   if (v.addT <= 0) {
     v.addT = VENT_INTERVAL * ((v.born || 0) >= VENT_BROOD ? VENT_SPENT_MUL : 1);
     const alive = G.enemies.reduce((n, e) => n + (e.alive && e.fromVent && !e.fromSurge ? 1 : 0), 0);
-    if (alive < VENT_CAP && alive_count() < 40) {
+    if (alive < VENT_CAP && alive_count() < 40 && !DIRECTOR.full()) {
       v.born = (v.born || 0) + 1;
       const batch = v.born % VENT_BATCH_EVERY === 0 ? 2 : 1;
       let spawned = 0;
@@ -2276,87 +2287,13 @@ function update_props(dt) {
   }
 }
 
-function spawn_surge_pack() {
-  const S = G.sector, W = G.world, P = G.player;
-  if (alive_count() >= 36) return 0;
-  const n = randi(4, 6);
-  let spawned = 0, eliteLeft = 1;
-  for (let tries = 0; tries < 80 && spawned < n; tries++) {
-    const ang = rand(0, TAU), r = rand(11, 24);
-    const x = P.x + Math.cos(ang) * r, z = P.z + Math.sin(ang) * r;
-    const c = W.cell_of(x, z);
-    if (W.is_solid(c.cx, c.cz) || W.is_lava_cell(c.cx, c.cz)) continue;
-    if (Math.hypot(x - P.x, z - P.z) < 7) continue;
-    let type;
-    const roll = Math.random();
-    if (roll < SURGE_TYPES.houndChance) type = 'hound';
-    else if (roll < SURGE_TYPES.houndChance + SURGE_TYPES.impChance) type = 'imp';
-    else type = 'grunt';
-    const elite = eliteLeft > 0 && type !== 'hound' && Math.random() < 0.7;
-    const opts = { aware: true, elite, fromSurge: true, volatile: (type === 'imp' && Math.random() < 0.15) };
-    const e = spawn_enemy(type, x, z, opts);
-    e.spawnT = 0.6; e.spawnFx = true;
-    e.surgeWave = true;
-    if (elite) eliteLeft--;
-    particles.burst(x, 1.0, z, 16, { speed: 5, life: 0.5, up: 2.4, cols: [[1, 0.55, 0.2], [0.5, 0.08, 0.06]] });
-    G.lv.total++;
-    spawned++;
-  }
-  return spawned;
-}
-
-function start_lockdown(L) {
-  L.state = 'waves'; L.wave = 0; L.waveT = 1.2; L.queue = []; L.cycles = (L.cycles || 0) + 1;
-  L.maxCycles = L.maxCycles || LOCKDOWN_CYCLES;
-  const S = G.sector;
-  S.tithe += 0; // tithe comes from the kills themselves
-  audio.play('lockdown', 1.0, 1);
-  G.shake = Math.max(G.shake, 0.4);
-  show_banner('LOCKDOWN', 'THE SEAL IS CLOSED', 'SURVIVE THREE WAVES — REWARD ON RELEASE');
-  say('LOCKDOWN — SURVIVE THREE WAVES', 'warn', 4200);
-  popup_screen('LOCKDOWN', 'red', window.innerWidth / 2, window.innerHeight * 0.33, 1.6, 46);
-}
-
-function spawn_lockdown_wave(L) {
-  const W = G.world, P = G.player;
-  L.wave++;
-  const count = 3 + L.wave;
-  const pool = L.wave === 1 ? ['grunt', 'grunt', 'hound'] : L.wave === 2 ? ['grunt', 'imp', 'hound', 'hound'] : ['imp', 'grunt', 'brute', 'hound'];
-  let spawned = 0;
-  for (let tries = 0; tries < 120 && spawned < count; tries++) {
-    const ang = rand(0, TAU), r = rand(9, 21);
-    const x = L.x + Math.cos(ang) * r, z = L.z + Math.sin(ang) * r;
-    const c = W.cell_of(x, z);
-    if (W.is_solid(c.cx, c.cz) || W.is_lava_cell(c.cx, c.cz)) continue;
-    if (Math.hypot(x - P.x, z - P.z) < 6) continue;
-    let type = pool[Math.floor(Math.random() * pool.length)];
-    if (type === 'brute' && L.wave < 3) type = 'grunt';
-    const e = spawn_enemy(type, x, z, { aware: true, elite: is_elite_roll(), volatile: type === 'imp' && Math.random() < 0.2, fromSurge: true });
-    e.spawnT = 0.6; e.spawnFx = true; e.lockdownWave = true;
-    particles.burst(x, 1.0, z, 16, { speed: 5, life: 0.5, up: 2.4, cols: [[1, 0.55, 0.2], [0.5, 0.08, 0.06]] });
-    G.lv.total++;
-    spawned++;
-  }
-  say('LOCKDOWN — WAVE ' + L.wave + '/3', 'warn', 2400);
-  popup_screen('WAVE ' + L.wave + '/3', 'red', window.innerWidth / 2, window.innerHeight * 0.27, 1.2, 34);
-  audio.play('lockdown', 0.7, 1 + L.wave * 0.08);
-}
-
-function finish_lockdown(L) {
-  L.state = 'done';
-  const S = G.sector;
-  audio.play('tithe', 0.85, 1.18);
-  G.shake = Math.max(G.shake, 0.35);
-  const pts = Math.round(750 * G.diff.score);
-  G.lv.score += pts;
-  const more = L.cycles < L.maxCycles && S.tithe < S.need;
-  show_banner('SEAL BROKEN', 'LOCKDOWN SURVIVED', more ? 'THE SEAL WILL ANSWER AGAIN' : 'CACHE RELEASED');
-  say('LOCKDOWN SURVIVED +' + pts + (more ? ' — THE SEAL IS RESTLESS' : ' — CACHE RELEASED'), 'good', 3600);
+// the doors open again, and what the room was keeping is yours
+function trap_reward(T) {
+  const S = G.sector, c = G.world.cell_center(Math.floor(T.x + T.w / 2), Math.floor(T.z + T.h / 2)), pts = Math.round(750 * G.diff.score), L = { x: c.x, z: c.z };
+  if (G.world.is_solid_at(L.x, L.z)) { const q = G.world.cell_center(...T.cells[T.cells.length >> 1]); L.x = q.x; L.z = q.z; }
+  audio.play('tithe', 0.85, 1.18); G.shake = Math.max(G.shake, 0.35); G.lv.score += pts; S.pressure = Math.max(0, S.pressure - 20);
+  say('THE DOORS OPEN +' + pts, 'good', 3000); popup_screen('STILL ALIVE +' + pts, 'gold', window.innerWidth / 2, window.innerHeight * 0.3, 1.4, 36);
   drop_gun(L.x, L.z, 0.25);
-  popup_screen('SEAL BROKEN +' + pts, 'gold', window.innerWidth / 2, window.innerHeight * 0.3, 1.6, 36);
-  S.pressure = Math.max(0, S.pressure - 20);
-  // repeat lock-downs: arm a cooldown so the seal fires again while the sector is still unpaid
-  if (more) { L.state = 'cooldown'; L.cooldownT = LOCKDOWN_COOLDOWN; L.wave = 0; L.waveT = 1.2; }
   // reward cache: medkit + ammo + armor in a ring around the seal
   const drops = ['medkit_big', 'ammo', 'armor', 'shells', 'cells', 'rockets'];
   drops.forEach((type, i) => {
@@ -2371,29 +2308,6 @@ function finish_lockdown(L) {
   });
 }
 
-function update_lockdown(dt) {
-  const S = G.sector; if (!S || !S.lockdown) return;
-  const L = S.lockdown;
-  if (L.state === 'idle') {
-    if (G.state === 'playing' && dist_to_player(L.x, L.z) < 5) start_lockdown(L);
-    return;
-  }
-  if (L.state === 'cooldown') {
-    if (G.state !== 'playing') return;
-    L.cooldownT -= dt;
-    if (L.cooldownT <= 0 && S.tithe < S.need && dist_to_player(L.x, L.z) < 9) start_lockdown(L);
-    return;
-  }
-  if (L.state !== 'waves') return;
-  if (L.waveT > 0) { L.waveT -= dt; if (L.waveT > 0) return; }
-  // a wave is live until every lockdown spawn is dead; then the next one lands
-  const alive = G.enemies.reduce((n, e) => n + (e.alive && e.lockdownWave ? 1 : 0), 0);
-  if (alive > 0) return;
-  if (L.wave >= 3) { finish_lockdown(L); return; }
-  spawn_lockdown_wave(L);
-  L.waveT = 0;
-}
-
 function update_sector(dt) {
   const S = G.sector, P = G.player; if (!S) return;
   if (G.state !== 'playing') return;
@@ -2405,16 +2319,15 @@ function update_sector(dt) {
   if (G.overcharge > 0) G.overcharge = Math.max(0, G.overcharge - dt);
   if (G.ripCd > 0) G.ripCd = Math.max(0, G.ripCd - dt);
   // hell pressure
-  const lock = S.lockdown && S.lockdown.state === 'waves';
-  if (!lock && !G.endless && S.stage !== 'fight' && S.stage !== 'open') {
+  if (!DIRECTOR.shut && !G.endless && S.stage !== 'fight' && S.stage !== 'open') {
     S.pressure = Math.min(100, S.pressure + PRESSURE_RATE * G.diff.pressure * dt);
     if (S.pressure >= 100) {
       S.pressure = 50; S.surgeT = 1.8; S.surgeN++;
       audio.play('surge', 1.0, 1);
       G.shake = Math.max(G.shake, 0.6);
-      show_banner('SURGE', 'HELL OVERFLOWS', 'THEY ARE COMING THROUGH');
+      popup_screen('SURGE', 'red', window.innerWidth / 2, window.innerHeight * 0.3, 1.3, 46);
       say('SURGE — HELL OVERFLOWS', 'warn', 3200);
-      const n = spawn_surge_pack();
+      const n = DIRECTOR.surge(5 + Math.min(3, G.levelIndex >> 1));
       if (n > 0) audio.play('howl', 0.7, 0.8);
       for (let k = 0; k < 6; k++) {
         const a = rand(0, TAU), r = rand(3, 5);
@@ -2425,7 +2338,6 @@ function update_sector(dt) {
   if (S.surgeT > 0) S.surgeT -= dt;
   // rip hint refresh each tick handled in HUD
   // music heat: chain + pressure + overcharge
-  if (S.stage === 'feed' && S.tithe < S.need && !G.enemies.some((e) => e.alive) && !G.vents.some((v) => v.alive) && !lock) add_tithe(S.need - S.tithe, null); // nothing left to feed it: the gate takes what it got
   if (G.omen && G.omen.sky && S.stage !== 'fight' && (S.skyT = (S.skyT ?? 4) - dt) <= 0) {
     S.skyT = rand(2.2, 4.2); for (let k = 0, n = randi(1, 3); k < n; k++) BOSS.meteor(P.x + rand(-7, 7), P.z + rand(-7, 7), 1.25, 2.1, 14, { hex: 0xffa040 });
   }
@@ -2557,7 +2469,7 @@ function update_saw(r, dt) {
   const hit = (x, z) => W.is_solid_at(x, z) || W.floor_at(x, z) > r.y + 0.05; let b = false;
   if (hit(r.x + r.vx * dt, r.z)) { r.vx *= -1; b = true; }
   if (hit(r.x, r.z + r.vz * dt)) { r.vz *= -1; b = true; }
-  const ny = r.y + r.vy * dt; if (ny < W.floor_at(r.x, r.z) + 0.25 || ny > W.wallH - 0.25) { r.vy *= -1; b = true; }
+  const ny = r.y + r.vy * dt; if (ny < W.floor_at(r.x, r.z) + 0.25 || ny > W.ceil_at(r.x, r.z) - 0.25) { r.vy *= -1; b = true; }
   if (b) {
     r.left--; r.cut.clear(); vfx.sparks(r.x, r.y, r.z, -r.vx, 3, -r.vz, [1, 0.85, 0.5], 9); sfx_at('saw_wall', r.x, r.z, 0.7, rand(0.9, 1.2));
     if (r.left < -5) { drop_saw(r); return true; } // stuck behind a wall: it falls, go and get it
@@ -2682,7 +2594,7 @@ function update_projectiles(dt) {
     const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt, nz = p.z + p.vz * dt;
     let boom = false, direct = false;
     const blocked = W.is_solid_at(nx, nz) || ny < W.floor_at(nx, nz) - 0.3; // a wall, or the side of a ledge
-    if (blocked || ny < W.floor_at(nx, nz) + 0.16 || ny > W.wallH - 0.22) boom = true;
+    if (blocked || ny < W.floor_at(nx, nz) + 0.16 || ny > W.ceil_at(nx, nz) - 0.22) boom = true;
     // direct hit vs player body (two spheres: torso and legs)
     if (G.state === 'playing') {
       const c1 = Math.hypot(nx - P.x, ny - (P.y + 1.5), nz - P.z);
@@ -2690,7 +2602,7 @@ function update_projectiles(dt) {
       if (c1 < 0.55 + 0.46 * p.scale || c2 < 0.5 + 0.42 * p.scale) { boom = true; direct = true; }
     }
     if (boom) {
-      const bx = blocked ? p.x : nx, bz = blocked ? p.z : nz, by = clamp(ny, W.floor_at(bx, bz) + 0.25, W.wallH - 0.25);
+      const bx = blocked ? p.x : nx, bz = blocked ? p.z : nz, by = clamp(ny, W.floor_at(bx, bz) + 0.25, W.ceil_at(bx, bz) - 0.25);
       remove_projectile_visual(p);
       G.projectiles.splice(i, 1);
       if (p.pool) BOSS.zone(bx, bz, 1.6, 4, 12, 0x8cff50);
@@ -2753,7 +2665,7 @@ function update_projectiles(dt) {
       if (wall(r.x, r.z + r.vz * dt)) { hit = Math.max(hit, Math.abs(r.vz)); r.vz *= -bk; }
       if (wall(r.x + r.vx * dt, r.z + r.vz * dt)) { r.vx *= -bk; r.vz *= -bk; }
       const y = r.y + r.vy * dt;
-      if ((y < W.floor_at(r.x, r.z) + 0.2 && r.vy < 0) || (y > W.wallH - 0.2 && r.vy > 0)) { hit = Math.max(hit, Math.abs(r.vy)); r.vy *= r.small ? -0.58 : -0.8; r.vx *= r.small ? 0.82 : 0.95; r.vz *= r.small ? 0.82 : 0.95; }
+      if ((y < W.floor_at(r.x, r.z) + 0.2 && r.vy < 0) || (y > W.ceil_at(r.x, r.z) - 0.2 && r.vy > 0)) { hit = Math.max(hit, Math.abs(r.vy)); r.vy *= r.small ? -0.58 : -0.8; r.vx *= r.small ? 0.82 : 0.95; r.vz *= r.small ? 0.82 : 0.95; }
       if (hit > 2.5) power_up(r, hit);
       if (r.life < 0.6) r.mat.opacity = Math.sin(r.life * 60) > 0 ? 1 : 0.45;
     }
@@ -2761,7 +2673,7 @@ function update_projectiles(dt) {
     let boom = null;
     const fl = W.floor_at(nx, nz);
     if (r.gren) { /* bounces were handled above; only a demon sets it off early */ }
-    else if (ny > W.wallH - 0.2 || (ny < fl + 0.14 && ny > fl - 0.5 && !W.is_solid_at(nx, nz))) boom = { x: nx, y: clamp(ny, fl + 0.15, W.wallH - 0.2), z: nz };
+    else if (ny > W.ceil_at(nx, nz) - 0.2 || (ny < fl + 0.14 && ny > fl - 0.5 && !W.is_solid_at(nx, nz))) boom = { x: nx, y: clamp(ny, fl + 0.15, W.ceil_at(nx, nz) - 0.2), z: nz };
     else if (W.is_solid_at(nx, nz) || ny < fl) boom = { x: r.x, y: ny, z: r.z };
     if (!boom) {
       for (const e of G.enemies) {
@@ -2824,6 +2736,44 @@ function spawn_shockwave(x, z, y, max = 13, delay = 0) {
   G.waves.push({ x, z, y, r: 0.8, max, delay, hit: false, m, mat, dmg: G._edm || 1 });
 }
 function clear_waves() { for (const w of G.waves) { fxGroup.remove(w.m); w.mat.dispose(); } G.waves = []; }
+// ---- the dark has things in it. They come up when you are well inside the room, or when you take what is on the pedestal
+// ---- the ones who came before
+const ghostTex = new THREE.CanvasTexture(ghost_canvas()); ghostTex.magFilter = ghostTex.minFilter = THREE.NearestFilter; ghostTex.colorSpace = THREE.SRGBColorSpace;
+function place_echoes(level, index) {
+  (level.echoes || []).forEach((c, i) => { const q = ECHOES[index] && ECHOES[index][i]; if (!q) return; const p = G.world.cell_center(c.x, c.z), sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ghostTex, transparent: true, opacity: 0, depthWrite: false })); sp.scale.set(1.1, 1.92, 1); sp.position.set(p.x, 1.05, p.z); entityGroup.add(sp); G.ghosts.push({ x: p.x, z: p.z, sp, q, id: index * 3 + i, t: 0, said: false }); });
+}
+dom.whisper = $('whisper');
+// what stands up out of a keeper when it is over: a man in a coat, for a moment
+function leave_ghost(x, z) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ghostTex, transparent: true, opacity: 0, depthWrite: false })); sp.scale.set(1.1, 1.92, 1); sp.position.set(x, 1.05, z); entityGroup.add(sp); G.ghosts.push({ sp, x, z, y: 0, q: ['', ''], said: true, t: -5, id: -1 }); }
+function whisper(who, text, hold = 0) { const el = dom.whisper; el.firstChild.textContent = who; el.lastChild.textContent = text; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); clearTimeout(G.whisperT); G.whisperT = setTimeout(() => el.classList.remove('on'), hold || 2600 + text.length * 52); }
+function heard_echoes() { try { return new Set(JSON.parse(localStorage.getItem('hellgate_echoes')) || []); } catch (e) { return new Set(); } }
+function update_ghosts(dt) {
+  const P = G.player;
+  for (const g of G.ghosts) {
+    const d = Math.hypot(g.x - P.x, g.z - P.z);
+    if (!g.said && d < 4.2 && G.world.los(g.x, g.z, P.x, P.z)) { g.said = true; whisper(g.q[0], g.q[1]); audio.play('whisper', 0.9, 1); const h = heard_echoes(); h.add(g.id); try { localStorage.setItem('hellgate_echoes', JSON.stringify([...h])); } catch (e) { /* ignore */ } }
+    if (g.said) g.t += dt;
+    const want = g.said ? Math.max(0, 0.6 - g.t * 0.2) : clamp(1 - (d - 5) / 16, 0, 1) * 0.3; g.sp.material.opacity += (want * (0.85 + Math.sin(G.time * 5.1 + g.x) * 0.15) - g.sp.material.opacity) * Math.min(1, dt * 3);
+    g.sp.position.y = 1.05 + Math.sin(G.time * 0.9 + g.z) * 0.04 + g.t * 0.12;
+  }
+}
+// ---- how it feels to be here right now: how close the fight is, what you can hear when there is none
+function update_mood(dt) {
+  const P = G.player; let n = 0; for (const e of G.enemies) if (e.alive && e.aware && !(e.def.still)) { const d = dist_to_player(e.x, e.z); n += d < 12 ? 1 : d < 34 ? 0.55 : 0.1; }
+  const S = G.sector, want = G.keeper ? 1 : clamp(n * 0.24 + (G.chain > 2 ? 0.2 : 0) + (S && S.surgeT > 0 ? 0.4 : 0) + (DIRECTOR.shut ? 0.6 : 0), 0, 1);
+  audio.tension = clamp(audio.tension + clamp(want - audio.tension, -0.11 * dt, 1.1 * dt), 0, 1); G.tension = audio.tension;
+  G.world.dim += ((G.keeper ? 0.62 : 1) * ((G.omen && G.omen.light) || 1) - G.world.dim) * Math.min(1, dt * 0.8);
+  if (G.tension < 0.3 && (G.farT = (G.farT ?? 7) - dt) <= 0) { G.farT = rand(8, 19); audio.play_at(pick(['groan', 'groan', 'far_door', 'far_chain', 'far_boom', 'whisper']), rand(0.16, 0.32), rand(0.75, 1), rand(-1, 1), true); }
+  if (P.hp < 30 && P.alive && (G.heartT = (G.heartT || 0) - dt) <= 0) { G.heartT = 0.55 + P.hp / 60; audio.play('heart', 0.9, 1); }
+  // RALLY: what you just lost is still warm. Hurt something, close up, and you get it back
+  if (G.rallyT > 0) G.rallyT -= dt; else if (G.rally > 0) G.rally = Math.max(0, G.rally - 22 * dt);
+  const r = Math.round(G.rally || 0); if (r !== hudCache.rally) { hudCache.rally = r; dom.hpNum.dataset.rally = r > 0 ? '+' + r : ''; }
+}
+function rally_hit(e, dmg) {
+  if (!(G.rally > 0.5) || !(dmg > 0)) return; const n = Math.min(G.rally, dmg * (dist_to_player(e.x, e.z) < 7.5 ? 0.16 : 0.05), PLAYER.maxHp - G.player.hp); if (n <= 0) return;
+  G.rally -= n; G.player.hp += n; G.rallied = (G.rallied || 0) + n;
+}
+
 function update_waves(dt) {
   const P = G.player;
   for (const w of G.waves) {
@@ -2857,7 +2807,7 @@ function begin_leap(e) {
   if (!enemy_standable(tx, tz, e.radius)) { tx = e.x; tz = e.z; }
   e.leapMax = e.leapT = 0.78;
   e.lx0 = e.x; e.lz0 = e.z; e.ly0 = e.y; e.lx1 = tx; e.lz1 = tz; e.ly1 = W.floor_at(tx, tz);
-  e.lh = clamp(W.wallH - e.height - Math.max(e.ly0, e.ly1) - 0.15, 0.6, 4);
+  e.lh = clamp(Math.min(W.ceil_at(e.x, e.z), W.ceil_at(tx, tz)) - e.height - Math.max(e.ly0, e.ly1) - 0.15, 0.6, 4);
   e.kvx = e.kvz = 0; e.sqV -= 6;
   vfx.ring(tx, tz, 3.4, 0.6, 0.78, 0xff4030); // closing ring: get out of here
   vfx.ring(tx, tz, 0.4, 3.2, 0.78, 0xff8040);
@@ -3292,7 +3242,7 @@ function update_enemy_ai(e, dt) {
   }
   if (flyer) {
     // hover height: float above the fight, slow bob, dive a touch while casting
-    const targetY = W.floor_at(e.x, e.z) + e.def.flyH + Math.sin(e.flyT * 2.3 + e.x) * 0.4 - (e.state === 'attack' ? 0.35 : 0);
+    const targetY = Math.min(W.ceil_at(e.x, e.z) - e.height - 0.55, W.floor_at(e.x, e.z) + e.def.flyH) + Math.sin(e.flyT * 2.3 + e.x) * 0.4 - (e.state === 'attack' ? 0.35 : 0);
     e.y += (targetY - e.y) * Math.min(1, dt * 3.2);
   }
   if (e.moveSpeed > 0.6) set_enemy_frame(e, (Math.floor(e.animT * 7) % 2) ? 'walkB' : 'walkA');
@@ -3330,10 +3280,10 @@ function damage_player(amount, sx, sz, self = false) {
   if (has_pact('glass')) amount *= 1.3;
   let dmg = amount;
   if (P.armor > 0) {
-    const absorb = Math.min(P.armor, dmg * (has_pact('hot_blood') ? 0.40 : 0.55));
+    const absorb = Math.min(P.armor, dmg * (has_pact('hot_blood') ? 0.40 : 0.55) * (G.keeper ? 0.7 : 1)); // a keeper goes through plate
     P.armor -= absorb; dmg -= absorb;
   }
-  P.hp -= dmg;
+  P.hp -= dmg; if (!self) { G.rally = Math.min(50, (G.rally || 0) + dmg * 0.6); G.rallyT = 3.6; }
   G.lv.damage += amount;
   G.hurtT = Math.max(G.hurtT, clamp(0.22 + amount / 45, 0.25, 0.6));
   G.shake = Math.max(G.shake, clamp(amount / 40, 0.1, 0.65));
@@ -3683,7 +3633,7 @@ function try_fire(which) {
           if (walls > 0 && out.t < rangeLeft - 0.5) { // full charge: find the far side of the wall and carry on, at half strength
             let q = 0.6; while (q < 7 && G.world.is_solid_at(out.point.x + dir.x * q, out.point.z + dir.z * q)) q += 0.5;
             const nx = out.point.x + dir.x * q, ny = out.point.y + dir.y * q, nz = out.point.z + dir.z * q;
-            if (q < 7 && ny > G.world.floor_at(nx, nz) + 0.1 && ny < G.world.wallH - 0.1) {
+            if (q < 7 && ny > G.world.floor_at(nx, nz) + 0.1 && ny < G.world.ceil_at(nx, nz) - 0.1) {
               walls--; punch *= 0.6; ox = bx = nx; oy = by = ny; oz = bz = nz; rangeLeft -= out.t + q; vfx.debris(nx, ny, nz, 8, [[0.4, 0.36, 0.32], [0.25, 0.22, 0.2]], 7, { life: 0.8, size: 0.14 }); vfx.flash(nx, ny, nz, 2, 0x9dffb0, 0.12);
               if (rangeLeft > 1) continue;
             }
@@ -3734,7 +3684,7 @@ function fire_flame(w, mul, b) {
 
 function do_jump() {
   const P = G.player;
-  if (G.state !== 'playing') return;
+  if (G.state !== 'playing' || BOSS.skip_intro()) return;
   // coyote time: a jump pressed just after running off a ledge still counts
   if ((!P.onGround && !(G.coyote > 0)) || P.dashT > 0) { G.jumpBuf = 0.13; return; } // pressed a hair early: jump on touchdown
   G.jumpBuf = 0; G.coyote = 0;
@@ -3949,8 +3899,12 @@ function update_player(dt) {
     const k = 1 - Math.exp(-(wl > 0 ? PLAYER.accel : PLAYER.friction) * dt);
     P.vx += (ax - P.vx) * k; P.vz += (az - P.vz) * k;
   }
+  // a dash or a lunge can end over a ledge with your feet still under its lip: you get up on it. Left alone, the ledge
+  // pushed you out sideways like a wall, and into the real wall behind it
+  const lip = W.is_solid_at(P.x, P.z) ? 0 : W.floor_at(P.x, P.z), wasX = P.x, wasZ = P.z, reach = P.dashT > 0 ? PLAYER.dashStep : PLAYER.step;
+  if (lip > P.y + reach) { P.stepOff += P.y - lip; P.y = lip; P.vy = Math.max(0, P.vy); }
   let nx = P.x + P.vx * dt, nz = P.z + P.vz * dt;
-  const climb = P.y + (P.dashT > 0 ? PLAYER.dashStep : PLAYER.step);
+  const climb = P.y + reach;
   [nx, nz] = W.resolve_circle(nx, nz, PLAYER.radius, climb);
   // barrels and vents are solid; jump over a barrel or dash past, but no walking through
   if (P.y < 1.2) for (const [list, r] of [[G.barrels, 0.75], [G.vents, 1.15]]) for (const o of list) {
@@ -3958,12 +3912,14 @@ function update_player(dt) {
     const ox = nx - o.x, oz = nz - o.z, od = Math.hypot(ox, oz), min = r + PLAYER.radius;
     if (od < min && od > 1e-4) [nx, nz] = W.resolve_circle(o.x + ox / od * min, o.z + oz / od * min, PLAYER.radius, climb);
   }
+  // whatever pushed you, never into stone
+  if (!W.is_solid_at(nx, nz)) { P.safeX = nx; P.safeZ = nz; } else if (!W.is_solid_at(wasX, wasZ)) { nx = wasX; nz = wasZ; } else if (P.safeX !== undefined && !W.is_solid_at(P.safeX, P.safeZ)) { nx = P.safeX; nz = P.safeZ; }
   P.x = nx; P.z = nz;
 
   // ---- vertical
   P.vy -= PLAYER.gravity * ((G.omen && G.omen.grav) || 1) * dt;
   P.y += P.vy * dt;
-  const headroom = W.wallH - PLAYER.eye - 0.35;
+  const headroom = Math.max(0, W.ceil_at(P.x, P.z) - PLAYER.eye - 0.35);
   if (P.y > headroom) { P.y = headroom; P.vy = Math.min(0, P.vy); }
   // ground is whatever floor the feet can reach; being lifted or lowered onto it is smoothed in the camera
   const ground = W.support(P.x, P.z, 0.35, climb);
@@ -4100,13 +4056,13 @@ function update_camera(dt) {
   // lean into strafes, dip on landings, roll away from hits
   const side = P.alive && P.onGround ? (P.vx * rightX + P.vz * rightZ) / PLAYER.speed : 0;
   lean += (clamp(side, -1.6, 1.6) * -0.016 - lean) * (1 - Math.exp(-dt * 9));
-  eye = clamp(eye + (FEEL.dip.x + nz(47, 71, 2.2) * sh * 0.1) * Math.min(1, amt + 0.25), 0.3, G.world.wallH - 0.15);
+  eye = clamp(eye + (FEEL.dip.x + nz(47, 71, 2.2) * sh * 0.1) * Math.min(1, amt + 0.25), 0.3, G.world.ceil_at(P.x, P.z) - 0.15);
   const side_sh = nz(59, 79, 5.3) * sh * 0.1;
   camera.position.set(P.x + rightX * (bobX * 0.55 + side_sh), eye, P.z + rightZ * (bobX * 0.55 + side_sh));
   camera.rotation.x = P.pitch + G.recoilPitch + FEEL.pitch.x * amt + shP;
   camera.rotation.y = P.yaw + G.recoilYaw + shY;
   camera.rotation.z = shR + (FEEL.roll.x + lean) * Math.min(1, amt);
-  const fov = G.settings.fov + FEEL.fov.x + (G.overcharge > 0 ? 4 : 0) - G.charge * 9 - G.rev * 2;
+  const fov = G.settings.fov + FEEL.fov.x + (G.overcharge > 0 ? 4 : 0) - G.charge * 9 - G.rev * 2 - (G.cine || 0) * 15;
   fovNow = fovNow ? fovNow + (fov - fovNow) * (1 - Math.exp(-dt * 22)) : fov;
   if (Math.abs(camera.fov - fovNow) > 0.02) {
     camera.fov = fovNow; camera.updateProjectionMatrix(); vfx.set_viewport(window.innerHeight, fovNow);
@@ -4114,7 +4070,7 @@ function update_camera(dt) {
 
   const flick = 1 + Math.sin(G.time * 17) * 0.05 + Math.sin(G.time * 7.3) * 0.03;
   playerLight.position.set(P.x + fwdX * 0.35 + rightX * 0.3, eye + 0.1, P.z + fwdZ * 0.35 + rightZ * 0.3);
-  playerLight.intensity = 36 * flick;
+  playerLight.intensity = 17 * flick;
 
   muzzleLight.intensity *= Math.exp(-dt * 24);
   if (muzzleLight.intensity < 0.8) muzzleLight.intensity = 0;
@@ -4519,7 +4475,7 @@ function offer_pact() {
   const picks = []; dom.pactTitle.textContent = 'CLAIM A PACT'; dom.pactSub.textContent = 'Take one. It stacks for the rest of the run.'; G.cardPick = null;
   while (picks.length < 3 && pool.length) picks.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
   if (!picks.length) { const E = G.endless; if (E) { E.awaiting = true; E.breather = ENDLESS.waveDelay; } return; }
-  dom.pactKicker.textContent = G.endless ? 'ASCENDANT WAVE BROKEN' : 'GATEKEEPER SLAIN';
+  dom.pactKicker.textContent = G.endless ? 'ASCENDANT WAVE BROKEN' : G.level.name + ' CLEARED'; if (!G.endless && G.tally) dom.pactSub.textContent = G.tally;
   show_cards(picks);
 }
 function show_cards(picks) {
@@ -4661,7 +4617,7 @@ function start_run() {
   set_weapon_canvas(true);
   audio.set_intensity(1); audio.set_track(G.level.music);
   if (mode === 'campaign') {
-    show_banner(G.level.code, G.level.name, G.level.intro);
+    show_banner(G.level.code, G.level.name, INTROS[G.levelIndex] || G.level.intro);
     say(G.level.code + ' — ' + G.level.name, '', 5000);
     say('HUNT TITHE — FILL THE BAR TO CALL THE GATEKEEPER, THEN KILL IT. ' + bind_label('rip') + ' RIPS THE WOUNDED. STALL AND HELL SURGES.', 'warn', 7000);
     say(bind_label('fire') + ' primary · ' + bind_label('altfire') + ' secondary · ' + bind_label('dash') + ' dash · ' + bind_label('rip') + ' RIP', '', 6500);
@@ -4714,7 +4670,7 @@ function restart_level_flow(msg, banner = true) {
   G.player.graceT = 1.5;
   set_weapon_canvas(true);
   audio.set_intensity(1); audio.set_track(G.level.music);
-  if (banner) show_banner(G.level.code, G.level.name, G.level.intro);
+  if (banner) show_banner(G.level.code, G.level.name, INTROS[G.levelIndex] || G.level.intro);
   say(msg, '', 3600);
   lastTs = 0; request_lock(); update_lock_hint();
 }
@@ -4722,25 +4678,29 @@ function restart_level_flow(msg, banner = true) {
 // died to the keeper: come back at its door with the sector already paid, not at the start
 function retry_at_gate() {
   const c = G.checkpoint;
-  G.snapshot && restart_level_flow('BACK AT THE GATE — IT IS STILL IN THERE', false);
-  G.checkpoint = c; c.tries = (c.tries || 0) + 1;
+  const paid = Math.ceil((G.run.score + G.lv.score) / 2), before = G.run.score + G.lv.score;
+  G.run.score = Math.floor(G.run.score / 2); const kept = before - paid - G.run.score;
+  G.snapshot && restart_level_flow('HALF YOUR SCORE IS GONE. IT IS STILL IN THERE.', false);
+  G.checkpoint = c; c.tries = (c.tries || 0) + 1; c.lv = { ...c.lv, score: Math.max(0, kept) };
+  popup_screen('−' + paid, 'red', window.innerWidth / 2, window.innerHeight * 0.3, 1.4, 44);
   for (const e of G.enemies) { entityGroup.remove(e.sprite, e.shadow); if (e.glow) entityGroup.remove(e.glow); if (e.emberGlow) entityGroup.remove(e.emberGlow); }
-  G.enemies = []; for (const v of G.vents) if (v.alive) { v.alive = false; remove_prop_visuals(v); }
+  G.enemies = []; DIRECTOR.done(); for (const v of G.vents) if (v.alive) { v.alive = false; remove_prop_visuals(v); }
   const P = G.player, S = G.sector;
   P.hp = Math.max(85, c.hp); P.armor = Math.max(25, c.armor); G.weapons = { owned: { ...c.weapons.owned }, mods: { ...c.weapons.mods }, primary: c.weapons.primary, secondary: c.weapons.secondary };
   G.ammo = { ...c.ammo }; for (const [k, v] of Object.entries({ ripper: 120, rockets: 8 })) G.ammo[k] = Math.max(v, G.ammo[k]);
   G.lv = { ...c.lv }; P.x = c.door.x; P.z = c.door.z; P.y = G.world.floor_at(P.x, P.z);
   P.yaw = Math.atan2(-(G.world.exit.x - P.x), -(G.world.exit.z - P.z));
-  if (S.lockdown) S.lockdown.state = 'done';
   S.tithe = S.need; S.stage = 'summon'; S.pressure = 0; G.world.set_exit_state('summon');
   G.viewId = G.weapons.primary; refresh_slots(); update_hud(true);
 }
 
+const DEATH_TIME = 0.5;
+const can_revive = () => !G.endless && !G.diff.oneLife && !!G.checkpoint && G.checkpoint.index === G.levelIndex;
 function die() {
   if (G.state !== 'playing') return;
   // a Daily Descent banks the moment it ends — one score per day, no defy, no retry of the same seed
   if (G.endless && G.mode === 'daily') record_run();
-  G.state = 'dying'; G.deathT = 0.95; G.deathK = 0;
+  G.state = 'dying'; G.deathT = DEATH_TIME; G.cine = 0; G.deathK = 0;
   G.run.deaths++; RISK.on_die(); CODEX.store();
   G.chain = 0; G.chainT = 0; G.chainTier = 0; G.overcharge = 0; G.hitstop = 0; G.slowmo = 0; G.ripCd = 0;
   clear_input();
@@ -4794,8 +4754,11 @@ function show_dead() {
   } else {
     if (dom.deadKicker) dom.deadKicker.textContent = 'VITALS FLATLINE';
     show(dom.deadRank, false); show(dom.deadStats, false); show(dom.btnDefy, false); show(dom.btnCopy, false);
+    const said = BOSS.taunt(), deal = can_revive(), purse = G.run.score + G.lv.score;
     if (dom.deadInfo) dom.deadInfo.textContent = G.keeper ? G.keeper.title + ' HAS ' + Math.max(1, Math.round(G.keeper.hp / G.keeper.maxHp * 100)) + '% LEFT' : '';
-    if (dom.btnRetry) dom.btnRetry.textContent = G.diff.oneLife ? 'THE SOUL IS SPENT — NEW RUN' : G.checkpoint ? 'BACK TO THE GATEKEEPER' : 'RETRY SECTOR';
+    if (said && dom.deadSub) dom.deadSub.textContent = '“' + said.line + '” — ' + said.who;
+    if (deal && dom.deadKicker) dom.deadKicker.textContent = 'IT OFFERS YOU A DEAL';
+    if (dom.btnRetry) dom.btnRetry.textContent = G.diff.oneLife ? 'THE SOUL IS SPENT — NEW RUN' : deal ? 'REVIVE — PAY HALF YOUR SCORE (−' + Math.ceil(purse / 2) + ')' : 'RETRY SECTOR';
   }
   show_only('dead'); dom.hud.classList.add('hidden');
   dom.lockhint.classList.add('hidden');
@@ -4820,7 +4783,7 @@ function finish_level() {
     if (G.state !== 'clearing') return;
     dom.fade.classList.remove('on');
     if (G.levelIndex >= LEVELS.length - 1) show_victory(); else show_clear();
-  }, 380);
+  }, 200);
 }
 
 function show_clear() {
@@ -4848,6 +4811,9 @@ function show_clear() {
   $('clear-title').textContent = G.lv.score > par ? 'SECTOR OBLITERATED' : 'SECTOR CLEARED';
   $('btn-descend').textContent = G.levelIndex + 1 >= LEVELS.length ? 'CLAIM THE RUN' : 'DESCEND DEEPER';
   void best;
+  // one stop between sectors: the result goes on the pact screen, and one press later you are falling again
+  G.tally = 'RANK ' + rank + ' · ' + G.lv.score + ' SCORE · ' + fmt_time(G.lv.time) + ' · BEST CHAIN ×' + G.lv.bestChain;
+  if (PACTS.some((p) => !G.pacts.includes(p.id))) { next_level(); return; }
   show_only('clear');
   update_lock_hint();
 }
@@ -4859,8 +4825,8 @@ function next_level() {
   ensure_audio();
   // every keeper you put down is owed a pact
   if (G.pactFor !== ni + ':' + G.runSeed && PACTS.some((p) => !G.pacts.includes(p.id))) { G.pactFor = ni + ':' + G.runSeed; G.pactNext = () => { G.state = 'clear'; next_level(); }; offer_pact(); return; }
-  // then the house offers a wager on the sector ahead
-  if (G.wagerFor !== ni + ':' + G.runSeed) {
+  // every other sector the house offers a wager on what is ahead
+  if (ni % 2 === 0 && G.wagerFor !== ni + ':' + G.runSeed) {
     G.wagerFor = ni + ':' + G.runSeed; dom.pactKicker.textContent = 'BEFORE YOU DESCEND'; dom.pactTitle.textContent = 'A WAGER?'; dom.pactSub.textContent = 'Put your score on the table. Dying loses it too.';
     G.cardPick = (c) => { if (c.wager) RISK.take_wager(c.wager); G.state = 'clear'; next_level(); }; show_cards(RISK.wager_cards(ni)); return;
   }
@@ -4874,10 +4840,10 @@ function next_level() {
   G.player.graceT = 1.5;
   set_weapon_canvas(true);
   audio.set_intensity(1); audio.set_track(G.level.music);
-  show_banner(G.level.code, G.level.name, G.omen ? G.omen.name + ' — ' + G.omen.text : (G.level.theme && G.level.theme.name) || G.level.intro);
+  show_banner(G.level.code, G.level.name, INTROS[G.levelIndex] || G.level.intro);
   say(G.level.code + ' — ' + G.level.name + (G.level.theme && G.level.theme.name ? ' — ' + G.level.theme.name : ''), '', 4200);
   if (G.wager) say('WAGER ON THE TABLE: ' + G.wager.w.name + ' — ' + G.wager.stake + ' SCORE', 'warn', 6000);
-  if (G.omen) say('OMEN: ' + G.omen.name + '. ' + G.omen.text, 'warn', 6500); else say(G.level.intro, '', 5200);
+  if (G.omen) say('OMEN: ' + G.omen.name + '. ' + G.omen.text, 'warn', 6500); else void 0;
   lastTs = 0; request_lock(); update_lock_hint();
 }
 
@@ -4913,6 +4879,7 @@ function show_victory() {
     if (unlocked) line += '   ·   NIGHTMARE UNLOCKED';
     dom.victoryBest.textContent = line;
   }
+  document.querySelector('.victory-sub').textContent = ENDING;
   show_only('victory');
   update_lock_hint();
 }
@@ -4926,13 +4893,13 @@ function update_title(dt) {
   camera.rotation.y = yaw;
   camera.rotation.z = Math.sin(t * 0.17) * 0.012;
   playerLight.position.set(P.x + fx * 0.7, PLAYER.eye + 0.3, P.z + fz * 0.7);
-  playerLight.intensity = 30 * (1 + Math.sin(t * 17) * 0.05);
+  playerLight.intensity = 12 * (1 + Math.sin(t * 17) * 0.05);
   for (const e of G.enemies) update_enemy_visual(e, dt);
   update_pickups(dt, false);
   update_hit_marker(dt);
 }
 
-const DESCEND_HOLD = 1.1;
+const DESCEND_HOLD = 0.45;
 function update_exit(dt) {
   if (G.endless) return; // the gate is campaign-only; Endless never opens it
   const P = G.player, w = G.world, ex = w.exit;
@@ -4941,7 +4908,7 @@ function update_exit(dt) {
     if (!BOSS.in_rect(G.level.arena, P.x, P.z)) S.door = { x: P.x, z: P.z };
     // two paces inside, feet near the floor: the doors close behind you
     if (BOSS.in_rect(G.level.arena, P.x, P.z, 1.5)) {
-      G.checkpoint = { index: G.levelIndex, door: S.door || { x: P.x, z: P.z }, hp: P.hp, armor: P.armor, weapons: { owned: { ...G.weapons.owned }, mods: { ...G.weapons.mods }, primary: G.weapons.primary, secondary: G.weapons.secondary }, ammo: { ...G.ammo }, lv: { ...G.lv } };
+      G.checkpoint = { tries: (G.checkpoint && G.checkpoint.index === G.levelIndex && G.checkpoint.tries) || 0, index: G.levelIndex, door: S.door || { x: P.x, z: P.z }, hp: P.hp, armor: P.armor, weapons: { owned: { ...G.weapons.owned }, mods: { ...G.weapons.mods }, primary: G.weapons.primary, secondary: G.weapons.secondary }, ammo: { ...G.ammo }, lv: { ...G.lv } };
       BOSS.start_fight();
     }
     return;
@@ -4985,14 +4952,14 @@ function update(dt) {
     update_player(dt);
     if (G.state === 'playing') {
       update_props(dt);
-      update_lockdown(dt);
+      DIRECTOR.update(dt);
       for (const e of G.enemies) burn_enemy_lava(e, dt);
       for (const e of G.enemies) update_enemy_ai(e, dt);
       update_pickups(dt, true);
       update_projectiles(dt);
       for (const e of G.enemies) update_burn(e, dt);
       G.vampBudget = Math.min(3, (G.vampBudget ?? 3) + dt * 3);
-      if (G.state === 'playing') update_waves(dt);
+      if (G.state === 'playing') { update_waves(dt); update_ghosts(dt); update_mood(dt); }
       if (G.state === 'playing') BOSS.tick(dt);
       if (G.state === 'playing') RISK.update(dt);
       if (G.state === 'playing') update_pads(dt);
@@ -5002,7 +4969,7 @@ function update(dt) {
     }
   } else if (G.state === 'dying') {
     G.deathT -= dt;
-    G.deathK = clamp(1 - G.deathT / 0.95, 0, 1);
+    G.deathK = clamp(1 - G.deathT / DEATH_TIME, 0, 1);
     update_camera(dt);
     for (const e of G.enemies) update_enemy_visual(e, dt);
     if (G.deathT <= 0) show_dead();
@@ -5246,8 +5213,8 @@ function retry_flow() {
     record_run();
     start_run();
   } else if (G.diff.oneLife) start_run();
-  else if (G.checkpoint && G.checkpoint.index === G.levelIndex) retry_at_gate();
-  else restart_level_flow('BACK ON YOUR FEET — ' + G.lv.total + ' HOSTILES AHEAD', false);
+  else if (can_revive()) retry_at_gate();
+  else restart_level_flow('BACK ON YOUR FEET — THEY HEARD YOU LAND', false);
 }
 on_button('btn-start', () => start_run(), true);
 for (const id of ['btn-codex', 'btn-codex-2', 'btn-codex-3']) on_button(id, () => CODEX.open());
@@ -5260,7 +5227,7 @@ on_button('btn-controls', () => $('menu-controls').classList.toggle('hidden'));
 on_button('btn-resume', () => resume_game(), true);
 on_button('btn-restart', () => {
   if (G.endless || G.diff.oneLife) retry_flow();
-  else G.checkpoint = null, restart_level_flow('SECTOR RESTARTED — ' + G.lv.total + ' HOSTILES AHEAD');
+  else G.checkpoint = null, restart_level_flow('SECTOR RESTARTED — THEY HEARD YOU LAND');
 });
 on_button('btn-pause-settings', () => $('pause-settings').classList.toggle('hidden'));
 on_button('btn-quit', () => { if (G.endless && G.lv.score > 0) record_run(); enter_title(); });
@@ -5319,7 +5286,7 @@ function frame(ts) {
   if (rdt > 0) {
     update_popups(rdt); update_dmg_numbers(rdt); holes.update(rdt);
     dom.wayRing.classList.toggle('on', G.state === 'playing' && G.exitHold > 0); if (G.exitHold > 0) dom.wayRing.style.setProperty('--k', G.exitHold / DESCEND_HOLD);
-    if (G.world) vfx.update(rdt, (G.state === 'playing' || G.state === 'title' || G.state === 'dying') ? { x: camera.position.x, z: camera.position.z, wallH: G.world.wallH } : null);
+    if (G.world) vfx.update(rdt, (G.state === 'playing' || G.state === 'title' || G.state === 'dying') ? { x: camera.position.x, z: camera.position.z, wallH: G.world.ceil_at(camera.position.x, camera.position.z) } : null);
     // hitstop freezes the sim for a few frames; slowmo (RIP executions) runs it at 0.3x
     let dt = rdt;
     if (G.state === 'playing') {
@@ -5353,8 +5320,10 @@ function update_perf(js) {
 
 const BOSS = create_bosses({ AMMO_CRATE, ribs, arc, gun_of, dist_to_player,
   G, vfx, particles, beams, audio, textures, fxGroup, dom, PLAYER, spawn_enemy, spawn_fireball, spawn_shockwave, spawn_explosion, spawn_summon, damage_player, kill_enemy, enemy_standable,
-  begin_leap, update_leap, update_enemy_ground, set_enemy_frame, sfx_at, boss_roar, say, popup_world, toss_near, clear_shots, gate_open,
+  begin_leap, update_leap, update_enemy_ground, set_enemy_frame, sfx_at, boss_roar, say, popup_world, toss_near, clear_shots, gate_open, whisper, show_banner, popup_screen, leave_ghost,
 });
+
+const DIRECTOR = create_director({ G, vfx, audio, particles, group: entityGroup, spawn_enemy, alert_enemy, enemy_standable, voice, say, popup_screen, reward: trap_reward, boss: () => BOSS });
 
 const RISK = create_risk({ G, vfx, ribs, audio, textures, group: entityGroup, popup_screen, popup_world, say, drop_gun, spawn_enemy, alert_enemy, enemy_standable, damage_player, bind_label, AMMO_CAP, hud: () => update_hud(true), sealed: () => BOSS.sealed, hurt_flash: () => { G.hurtT = 0.4; dom.hurt.classList.add('on'); } });
 
@@ -5376,7 +5345,7 @@ window.__game = {
   load_level, equip_weapon, select_primary, cycle_secondary, try_fire, do_jump, do_dash, damage_player, damage_enemy, kill_enemy, alert_enemy, alert_noise, draw_weapon,
   spawn_pickup, spawn_explosion, explode_at, update_camera, pickup_apply, save_snapshot,
   try_rip, find_rip_target, add_tithe, spawn_enemy, spawn_barrel, spawn_vent, damage_barrel, kill_barrel, kill_vent, set_diff, sync_diff_ui,
-  DIFFS, RIP, CHAIN_WINDOW, update_sector, update_props, update_lockdown, show_popups: update_popups,
+  DIFFS, RIP, CHAIN_WINDOW, update_sector, update_props, DIRECTOR, show_popups: update_popups,
   ENDLESS, PACTS, set_mode, sync_mode_ui, begin_wave, update_endless, offer_pact, choose_pact, defy_gate, record_run, retry_flow, copy_result, hall_add, load_hall, load_daily, share_line, vfx, poll_gamepad,
   place_enemy(e, x, z) { e.x = x; e.z = z; if (e.glow) e.glow.position.set(x, e.glow.position.y, z); },
   set_mouse(l, r) { for (const [b, on] of [['Mouse0', l], ['Mouse2', r]]) { if (on) mouseButtons.add(b); else mouseButtons.delete(b); } },
