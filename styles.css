@@ -53,12 +53,12 @@ button, input { font-family: inherit; }
 #hud { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
 
 #crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: transform .05s linear; }
-#crosshair i { position: absolute; background: rgba(255,238,205,.9); box-shadow: 0 0 3px rgba(0,0,0,.85); }
-#crosshair i.t { left: -1px; top: -17px; width: 2px; height: 9px; }
-#crosshair i.b { left: -1px; top: 8px; width: 2px; height: 9px; }
-#crosshair i.l { left: -17px; top: -1px; width: 9px; height: 2px; }
-#crosshair i.r { left: 8px; top: -1px; width: 9px; height: 2px; }
-#crosshair b { position: absolute; left: -1px; top: -1px; width: 2px; height: 2px; background: rgba(255,238,205,.95); box-shadow: 0 0 3px #000; }
+#crosshair i { position: absolute; background: rgba(255,238,205,.82); box-shadow: 0 0 2px rgba(0,0,0,.9); }
+#crosshair i.t { left: -1px; top: -13px; width: 2px; height: 6px; }
+#crosshair i.b { left: -1px; top: 7px; width: 2px; height: 6px; }
+#crosshair i.l { left: -13px; top: -1px; width: 6px; height: 2px; }
+#crosshair i.r { left: 7px; top: -1px; width: 6px; height: 2px; }
+#crosshair b { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: rgba(255,244,220,.95); box-shadow: 0 0 2px #000; }
 #crosshair.hit i, #crosshair.hit b { background: #ff3a1c; box-shadow: 0 0 6px rgba(255,60,20,.9); }
 #crosshair.hit { transform: scale(1.35); }
 
@@ -160,8 +160,9 @@ kbd {
 .wslot.locked .nm { color: #7d6d60; }
 
 #weapon {
-  position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%);
-  width: min(58vw, 700px); aspect-ratio: 720 / 450; height: auto; z-index: 5; pointer-events: none;
+  /* low-right hip position: gun sits under the reticle line, never across the center of the screen */
+  position: absolute; left: 61%; bottom: 18px; transform: translateX(-50%);
+  width: min(40vw, 480px); aspect-ratio: 720 / 450; height: auto; z-index: 5; pointer-events: none;
   image-rendering: pixelated; filter: drop-shadow(0 10px 16px rgba(0,0,0,.65)); display: none;
 }
 #weapon.on { display: block; }
@@ -258,7 +259,7 @@ kbd {
   #statusbar { grid-template-columns: 190px 1fr 160px; height: 86px; }
   .sb-left .sb-div, .sb-left .stat-dash-x { display: none; }
   .wrow-label { display: none; }
-  #weapon { bottom: 62px; width: min(78vw, 640px); }
+  #weapon { bottom: 14px; left: 58%; width: min(54vw, 420px); }
   .stat-num { font-size: 38px; }
   .stat { min-width: 0; }
   .sb-right { flex-direction: column; align-items: flex-end; justify-content: center; gap: 0; }

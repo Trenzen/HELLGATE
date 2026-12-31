@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/bloodworks.png" alt="Sector 01 — Bloodworks: Ripper firing at a Hell Grunt, wounded imp flagged [V] RIP, chain ×6 live" width="49%">
+  <img src="docs/screenshots/bloodworks.png" alt="Sector 01 — Bloodworks: Ripper firing at a Hell Grunt, wounded imp flagged [F] RIP, chain ×6 live" width="49%">
   <img src="docs/screenshots/furnace-pits.png" alt="Sector 02 — Furnace Pits: Vulcan chewing through a Cinder Imp beside the lava channel, pressure hot, chain ×12" width="49%">
 </p>
 <p align="center">
@@ -67,7 +67,7 @@ Pick a mode (**CAMPAIGN**, **ENDLESS**, **DAILY**) and a difficulty, click **ENT
 HELLGATE is a love letter to 1993-era rip-and-tear shooters, rebuilt for the browser from scratch. Not a clone, not a wrapper — an original setting, original demons, original art direction, seven sectors, and a six-track metal soundtrack, all generated in the browser with WebGL and the Web Audio API.
 
 - **Fast.** 11.6 m/s strafe-and-shoot movement, a two-charge demon-dash, instant weapon swaps, zero reloads, zero stamina bars. Demons sprint at you — kill fast or get swarmed.
-- **Dual-wield minded.** You always carry a **primary** (left mouse) and a **secondary** (right mouse / `F`). They have independent fire clocks, so you can weave bullets and rockets in the same breath.
+- **Dual-wield minded.** You always carry a **primary** (left mouse) and a **secondary** (right mouse). They have independent fire clocks, so you can weave bullets and rockets in the same breath.
 - **Brutal.** **RIP** the wounded to heal, refill your dash and keep the chain alive. **Chain kills** to climb score tiers and trigger **OVERCHARGE**. Stall, and **Hell Pressure** overflows into a **SURGE**.
 - **Never over.** The campaign is seven sectors and a throne. Beyond it: **Endless** — one arena, escalating waves, a Tyrant every fifth and a **Pact** on the far side of it. **Daily Descent** — the same seeded run for everyone, every day. And **DEFY THE GATE** once per Endless run: pay half your score and the wave restarts under a two-second ward.
 - **Alive.** Every hit throws blood, every blast leaves a shockwave, scorch and smoke, every kill leaves a stain. Ambient embers, spores, gold dust or void motes drift through each sector, themed to its palette.
@@ -101,6 +101,17 @@ HELLGATE is a love letter to 1993-era rip-and-tear shooters, rebuilt for the bro
 
 ---
 
+## 🆕 v3 — procedural descent
+
+- **Procedural sectors** — every campaign sector is regenerated from the run seed: rectangular halls joined by L-corridors and loops, quadrant lava pools, wall pillars, accent walls, and props placed by role. Same seed, same map; a new run rolls new maps.
+- **Spawns from every angle** — enemies are seeded round-robin across rooms; packs follow three lane flow fields (direct / left flank / right flank) instead of one conga line, and separate instead of stacking.
+- **Flying Storm Wisps** — from sector 2 on, hover at ~2.75 m, orbit at range, strafe and fire cyan bolts. They cannot be reached by ground-level spray.
+- **Bosses** — sectors 1–4 carry one Ash Tyrant; every sector after adds one more (sector 5 = 2, 6 = 3, 7 = 4). Each boss wakes the moment you step into its hall, with the room's adds. Tyrant phases: **1** brawler, **2** volley + telegraphed charge + strafe, **3** enraged and summons a brood.
+- **Tighter combat loop** — bigger demon HP pools (+ sector scaling 6%/sector), user-configured F RIP finisher (bar threshold nearly doubled), vents birth faster and in batches (capped), the lockdown seal fires up to twice per sector, and drop pity guarantees ammo after 6 dry kills and health after 9 when hurt.
+- **Per-gun ammo** — Ripper rounds, Vulcan belts, shells, rockets and cells are separate pools with their own pickups (belt crates, orange).
+- **HUD legibility** — the weapon sits low-right and smaller, the reticle is a thin dot with four short ticks, and the exit gate is red while sealed, green (and slow-pulsing) when tithe opens it. Endless never shows a descend button.
+- **Controls** — `F` is RIP; RMB is secondary only; settings add gamepad look sensitivity, radial deadzone and Y-invert (mouse + pad).
+
 ## 🩸 The gate hungers
 
 The old game wanted every demon dead before the exit opened. Now the gate only asks for **tithe** — and rewards you for hunting it without breaking stride.
@@ -124,7 +135,7 @@ Every kill opens a **2.4 s window**; each kill inside it extends the window and 
 | Chain | Milestone (once per chain) |
 |---:|---|
 | **5** | **FEED** — +12 HP |
-| **10** | **ARM** — +24 bullets, +6 shells, +3 rockets, +3 cells |
+| **10** | **ARM** — +24 Ripper rounds, +30 Vulcan belt, +6 shells, +3 rockets, +3 cells |
 | **15** | **OVERCHARGE** — 6 s of ~1.5× primary fire rate, **free primary ammo**, +12% move speed, gold tracers, loose pickups drift toward you |
 | **25** | **GATE'S FAVOR** — 8 s of Overcharge at ×3 score |
 
@@ -142,13 +153,13 @@ Kill bonuses stack on top of the tier multiplier (each shown as a floating tag):
 | **VOLATILE +75%** | Caught in a volatile imp's death burst |
 | **Hellbound +100%** | Elite demons pay double score and double tithe |
 
-### RIP — `V` or middle mouse
+### RIP — `F` or middle mouse
 
-A short lunge, 3.6 m reach, 0.9 s cooldown, 50° cone (point-blank always snaps).
+A short lunge, 3.6 m reach, 0.7 s cooldown, 50° cone (point-blank always snaps).
 
-- **Wounded target** (Grunt/Imp/Brute ≤ 30% HP, Tyrant ≤ 12%, Hound ≤ 34%) — **EXECUTE**: instant kill, heal +10 HP (+18 Brute, +24 Tyrant), guaranteed ammo drop, +1 chain (and a fresh 2.4 s window even from zero), both dash charges refilled, 0.3 s invulnerability, 0.11 s hitstop + 0.2 s slow-motion, `RIP +50%` score.
+- **Wounded target** (Grunt/Imp/Brute ≤ 48% HP, Tyrant ≤ 24%, Hound ≤ 52%, Wisp ≤ 50%) — **EXECUTE**: instant kill, heal +10 HP (+18 Brute, +24 Tyrant), guaranteed ammo drop, +1 chain (and a fresh 2.4 s window even from zero), both dash charges refilled, 0.3 s invulnerability, 0.11 s hitstop + 0.2 s slow-motion, `RIP +50%` score.
 - **Healthy target** — **SHOVE**: 20 damage, 2.4 m knockback (Tyrant resists), cancels attack wind-ups, short cooldown lock. Shove a demon into lava or a barrel for bonus score. Shove-kills still count.
-- A `[V] RIP` prompt pulses under the crosshair whenever a valid execution is in reach and off cooldown. RIP-killing a volatile imp **defuses** it.
+- A `[F] RIP` prompt pulses under the crosshair whenever a valid execution is in reach and off cooldown. RIP-killing a volatile imp **defuses** it.
 
 ### Dash
 
@@ -165,7 +176,7 @@ Picked on the title screen. **NIGHTMARE unlocks after your first cleared run** (
 | Difficulty | Demon damage | Demon speed | Attack cooldown | Pressure rate | Elite chance | Pickup yield | Score |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **GRUNT** | ×0.65 | ×0.90 | ×1.15 | ×0.75 | 10% | ×1.25 | ×0.8 |
-| **SLAYER** | ×1.00 | ×1.00 | ×1.00 | ×1.00 | 22% | ×1.00 | ×1.0 |
+| **SLAYER** | ×1.12 | ×1.04 | ×0.94 | ×1.12 | 28% | ×1.00 | ×1.0 |
 | **NIGHTMARE** | ×1.40 | ×1.08 | ×0.80 | ×1.40 | 40% | ×0.75 | ×2.0 |
 
 ### Score & rank
@@ -188,11 +199,11 @@ Par: Sector 01 — **5,200** · Sector 02 — **6,800** · Sector 03 — **8,600
 
 ### Endless
 
-No map, no exit, no tithe. One arena (Bloodworks), one seed, and waves that never stop coming. The HUD swaps the tithe readout for `WAVE n` and `SLAIN k/total` counts the current wave.
+No exit, no tithe, no descend button. One procedural arena per seed, waves that never stop coming. The HUD swaps the tithe readout for `WAVE n` and `SLAIN k/total` counts the current wave.
 
 - **Wave size** — `6 + 1.4·(n−1)` demons, clamped 6–22. A 2.5 s breather separates waves; spawns land 9–22 m away, out of sight where the map allows.
-- **Composition** — wave 1 is Grunts. Wave 2+ adds **Hellhounds** (~25%), wave 3+ adds **Brutes** (~1/8) and ~20% **volatile imps**.
-- **Ascendant waves** — every 5th wave: 1 **Ash Tyrant** with 2 Imps and 2 Brutes as escorts, plus Grunts/Hounds to fill. Breaking an Ascendant opens the **Pact** choice.
+- **Composition** — wave 1 is Grunts. Wave 2+ adds **Hellhounds** (~25%) and **Storm Wisps** (~10%, flyers), wave 3+ adds **Brutes** (~1/8) and ~20% **volatile imps**.
+- **Ascendant waves** — every 5th wave: 1 **Ash Tyrant** for wave 5, +1 boss every 5 waves after (wave 10 = 2, 15 = 3, 20+ = 4), with Imps and Brutes as escorts, plus Grunts/Hounds/Wisps to fill. Breaking an Ascendant opens the **Pact** choice.
 - **Scaling** — demon HP `×min(1 + 0.04·(n−1), 2.4)`, speed `×min(1 + 0.012·(n−1), 1.15)`, damage `×min(1 + 0.018·(n−1), 1.35)`. Elite chance `diff.elite + 0.015·(n−1)`, capped 55%; at least one elite from wave 6.
 - **Score** — kill score `× (1 + 0.12·(n−1)) × chain × bonuses × difficulty`; each cleared wave pays `+40·n`.
 - **Drops** — an ammo crate at your feet after every wave; every 4th wave also drops armour and a big medkit. **Scattergun** drops after wave 2, **Vulcan** after wave 4, **Nova Lance** after wave 6. You start with Ripper + Thumper.
@@ -246,10 +257,10 @@ Local top-5 leaderboards per mode (Campaign, Endless, Daily) live in `localStora
 | `W` `A` `S` `D` | Move |
 | Mouse | Look (pointer-locked) |
 | **Left mouse** | Fire **primary** — hold for full-auto on Ripper / Vulcan |
-| **Right mouse** / `F` | Fire **secondary** |
+| **Right mouse** | Fire **secondary** |
 | `1` `2` `3` | Equip primary: Ripper / Scattergun / Vulcan |
 | `Q` or mouse wheel | Cycle owned secondary weapons |
-| **`V`** (or `E`) / **middle mouse** | **RIP** — execute the wounded, shove the rest |
+| **`F`** (or `E`) / **middle mouse** | **RIP** — execute the wounded, shove the rest |
 | `Shift` | **Demon-dash** — two charges, dodges damage while dashing |
 | `Space` | Jump |
 | `M` | Mute / unmute all audio |

@@ -1,18 +1,19 @@
-// VFX — GPU point particle pools (additive embers + normal-blended smoke/debris/gibs),
-// expanding shockwave rings, floor decals (blood, scorch, acid), hit flashes and ambient motes.
+// VFX — GPU point pools (additive embers + normal-blended smoke/debris/gibs),
+// tracer streaks, expanding shockwave rings, impact flashes, floor decals
+// (blood, scorch, acid, cracks), directional hit embers and per-sector ambient motes.
 import * as THREE from 'three';
 
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // ---------------------------------------------------------------- textures
-function make_dot(col) {
+function make_dot() {
   const c = document.createElement('canvas'); c.width = c.height = 32;
   const g = c.getContext('2d');
   const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
   gr.addColorStop(0, 'rgba(255,255,255,1)');
-  gr.addColorStop(col ? 0.35 : 0.25, 'rgba(255,255,255,0.8)');
-  gr.addColorStop(col ? 0.75 : 0.6, 'rgba(255,255,255,0.18)');
+  gr.addColorStop(0.28, 'rgba(255,255,255,0.92)');
+  gr.addColorStop(0.6, 'rgba(255,255,255,0.3)');
   gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
@@ -39,7 +40,7 @@ function make_ring() {
   gr.addColorStop(0, 'rgba(255,255,255,0)');
   gr.addColorStop(0.55, 'rgba(255,255,255,0.05)');
   gr.addColorStop(0.78, 'rgba(255,255,255,0.9)');
-  gr.addColorStop(0.9, 'rgba(255,255,255,0.35)');
+  gr.addColorStop(0.9, 'rgba(255,255,255,0.25)');
   gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
@@ -119,6 +120,29 @@ function decal_crack() {
       g.stroke();
     }
     g.fillStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(cx, cy, 7, 0, TAU); g.fill();
+  }, 128);
+}
+
+function decal_acid() {
+  return make_decal_draw((g, S) => {
+    const cx = S / 2, cy = S / 2;
+    let rs = 4242;
+    const R = () => { rs = (rs * 1664525 + 1013904223) >>> 0; return rs / 4294967296; };
+    const gr = g.createRadialGradient(cx, cy, 2, cx, cy, S * 0.44);
+    gr.addColorStop(0, 'rgba(120,255,90,0.55)');
+    gr.addColorStop(0.45, 'rgba(60,190,60,0.28)');
+    gr.addColorStop(1, 'rgba(30,120,40,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 12; i++) {
+      const a = R() * TAU, d = S * (0.1 + R() * 0.28), r = S * (0.03 + R() * 0.08);
+      g.fillStyle = `rgba(${140 + R() * 80 | 0},255,${80 + R() * 60 | 0},${0.25 + R() * 0.3})`;
+      g.beginPath(); g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, r, 0, TAU); g.fill();
+    }
+    g.strokeStyle = 'rgba(210,255,160,0.5)'; g.lineWidth = 1.6;
+    for (let i = 0; i < 5; i++) {
+      const a = R() * TAU, d = S * (0.06 + R() * 0.18);
+      g.beginPath(); g.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 3 + R() * 6, 0, TAU); g.stroke();
+    }
   }, 128);
 }
 
@@ -209,108 +233,162 @@ class ParticlePool {
   clear() { this.data.length = 0; this.points.geometry.setDrawRange(0, 0); }
 }
 
+// ---------------------------------------------------------------- streak pool (tracer / spark lines)
+class StreakPool {
+  constructor(max) {
+    this.max = max;
+    this.data = [];
+    this.pos = new Float32Array(max * 6);
+    this.col = new Float32Array(max * 6);
+    const geo = new THREE.BufferGeometry();
+    this.aPos = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
+    this.aCol = new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', this.aPos);
+    geo.setAttribute('color', this.aCol);
+    geo.setDrawRange(0, 0);
+    this.mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.lines = new THREE.LineSegments(geo, this.mat);
+    this.lines.frustumCulled = false;
+    this.lines.renderOrder = 8;
+  }
+  // a line segment flying from (x,y,z) along (dx,dy,dz) with tail length len
+  spawn(x, y, z, dx, dy, dz, len, life, r, g, b, speed) {
+    if (this.data.length >= this.max) this.data.shift();
+    this.data.push({ x, y, z, dx, dy, dz, len, life, max: life, r, g, b, speed: speed || 0, age: 0 });
+  }
+  update(dt) {
+    const d = this.data, p = this.pos, c = this.col;
+    let n = 0;
+    for (let i = d.length - 1; i >= 0; i--) {
+      const q = d[i];
+      q.life -= dt; q.age += dt;
+      if (q.life <= 0) { d.splice(i, 1); continue; }
+      const h = q.age * q.speed;
+      const hx = q.x + q.dx * h, hy = q.y + q.dy * h, hz = q.z + q.dz * h;
+      const k = Math.pow(q.life / q.max, 0.8);
+      const o = n * 6;
+      p[o] = hx; p[o + 1] = hy; p[o + 2] = hz;
+      p[o + 3] = hx - q.dx * q.len; p[o + 4] = hy - q.dy * q.len; p[o + 5] = hz - q.dz * q.len;
+      c[o] = q.r * k; c[o + 1] = q.g * k; c[o + 2] = q.b * k;
+      c[o + 3] = 0; c[o + 4] = 0; c[o + 5] = 0;
+      n++;
+    }
+    this.lines.geometry.setDrawRange(0, n * 2);
+    this.aPos.needsUpdate = true; this.aCol.needsUpdate = true;
+  }
+  clear() { this.data.length = 0; this.lines.geometry.setDrawRange(0, 0); }
+}
+
 // ---------------------------------------------------------------- VFX façade
 const AMBIENT_THEMES = {
-  ember: { cols: [[1, 0.45, 0.12], [1, 0.7, 0.3], [0.9, 0.25, 0.08]], rise: 0.7, size: 0.075, rate: 16, life: 5.5, additive: true },
-  dust:  { cols: [[0.75, 0.62, 0.5], [0.6, 0.5, 0.42], [0.9, 0.8, 0.68]], rise: 0.08, size: 0.05, rate: 10, life: 7, additive: false },
-  ash:   { cols: [[0.85, 0.8, 0.78], [0.55, 0.5, 0.5], [1, 0.62, 0.35]], rise: -0.35, size: 0.07, rate: 14, life: 6.5, additive: false },
-  spore: { cols: [[0.45, 1, 0.3], [0.75, 1, 0.5], [0.2, 0.75, 0.3]], rise: 0.16, size: 0.075, rate: 16, life: 5.5, additive: true },
-  gold:  { cols: [[1, 0.84, 0.4], [1, 0.95, 0.7], [0.9, 0.6, 0.2]], rise: 0.14, size: 0.065, rate: 12, life: 6, additive: true },
-  void:  { cols: [[0.72, 0.4, 1], [0.95, 0.6, 1], [0.45, 0.2, 0.9]], rise: 0.22, size: 0.08, rate: 14, life: 5.5, additive: true },
+  ember: { cols: [[1, 0.45, 0.12], [1, 0.7, 0.3], [0.9, 0.25, 0.08]], rise: 0.7, size: 0.075, rate: 16, life: 5.5, drift: 0.35 },
+  dust:  { cols: [[0.75, 0.62, 0.5], [0.6, 0.5, 0.42], [0.9, 0.8, 0.68]], rise: 0.12, size: 0.06, rate: 12, life: 6, drift: 0.5 },
+  ash:   { cols: [[0.85, 0.82, 0.78], [0.6, 0.56, 0.52], [1, 0.62, 0.3]], rise: -0.35, size: 0.07, rate: 16, life: 6, drift: 0.6 },
+  acid:  { cols: [[0.5, 1, 0.4], [0.85, 1, 0.5], [0.3, 0.8, 0.45]], rise: 0.3, size: 0.065, rate: 14, life: 5, drift: 0.4 },
+  gold:  { cols: [[1, 0.82, 0.4], [1, 0.95, 0.7], [0.9, 0.6, 0.2]], rise: 0.25, size: 0.06, rate: 12, life: 5.5, drift: 0.3 },
+  void:  { cols: [[0.7, 0.5, 1], [0.45, 0.3, 0.9], [1, 0.6, 0.95]], rise: 0.4, size: 0.08, rate: 18, life: 5, drift: 0.5 },
 };
 
 export class VFX {
   constructor(scene) {
-    this.group = new THREE.Group();
-    scene.add(this.group);
-    this.dot = make_dot(false);
-    this.smokeTex = make_smoke();
-    this.ringTex = make_ring();
-    this.glowTex = make_glow();
-    this.add = new ParticlePool(1400, this.dot, THREE.AdditiveBlending, 6);
-    this.smoke = new ParticlePool(520, this.smokeTex, THREE.NormalBlending, 3);
-    this.group.add(this.add.points, this.smoke.points);
+    const dot = make_dot();
+    const smoke = make_smoke();
+    this.add = new ParticlePool(700, dot, THREE.AdditiveBlending, 9);
+    this.smoke = new ParticlePool(420, smoke, THREE.NormalBlending, 4);
+    this.amb = new ParticlePool(160, dot, THREE.AdditiveBlending, 2);
+    this.streaks = new StreakPool(64);
+    scene.add(this.add.points, this.smoke.points, this.amb.points);
+    this.streaks.lines.renderOrder = 8;
+    scene.add(this.streaks.lines);
 
-    // shock rings (flat on the floor)
+    // shockwave rings (flat additive quads)
+    const ringTex = make_ring();
     this.rings = [];
-    const rgeo = new THREE.PlaneGeometry(1, 1);
-    this.ringGeo = rgeo;
-    for (let i = 0; i < 14; i++) {
-      const mat = new THREE.MeshBasicMaterial({ map: this.ringTex, color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-      const m = new THREE.Mesh(rgeo, mat);
-      m.rotation.x = -Math.PI / 2;
-      m.visible = false; m.renderOrder = 5;
-      this.group.add(m);
-      this.rings.push({ m, mat, active: false, t: 0, dur: 0.4, r0: 0, r1: 1, delay: 0, breakaway: 0 });
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.visible = false; mesh.renderOrder = 3;
+      scene.add(mesh);
+      this.rings.push({ m: mesh, mat: m, active: false, t: 0, dur: 1, delay: 0, r0: 0.5, r1: 4, color: 0xffffff });
     }
     this.ringNext = 0;
 
-    // hit flashes (billboard glow pops)
+    // soft billboard flashes
+    const glowTex = make_glow();
     this.flashes = [];
-    for (let i = 0; i < 18; i++) {
-      const mat = new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (let i = 0; i < 12; i++) {
+      const mat = new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
       const sp = new THREE.Sprite(mat);
-      sp.visible = false; sp.renderOrder = 6;
-      this.group.add(sp);
-      this.flashes.push({ sp, mat, active: false, t: 0, dur: 0.12, size: 1 });
+      sp.visible = false; sp.renderOrder = 7;
+      scene.add(sp);
+      this.flashes.push({ sp, mat, active: false, t: 0, dur: 0.1, size: 1 });
     }
     this.flashNext = 0;
 
-    // floor decals
-    const dgeo = new THREE.PlaneGeometry(1, 1);
-    this.decalGeo = dgeo;
-    this.decalTex = {
+    // floor decals ring buffer
+    const decalTex = {
       blood: [decal_blood(0), decal_blood(1), decal_blood(2)],
       scorch: [decal_scorch()],
       crack: [decal_crack()],
+      acid: [decal_acid()],
     };
     this.decals = [];
-    for (let i = 0; i < 46; i++) {
-      const mat = new THREE.MeshBasicMaterial({ map: this.decalTex.blood[0], transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      const m = new THREE.Mesh(dgeo, mat);
-      m.rotation.x = -Math.PI / 2; m.visible = false; m.renderOrder = 1;
-      this.group.add(m);
-      this.decals.push({ m, mat, idx: i });
+    for (let i = 0; i < 36; i++) {
+      const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.visible = false; mesh.renderOrder = 1;
+      scene.add(mesh);
+      this.decals.push({ m: mesh, mat, active: false, t: 0, dur: 12, size: 1 });
     }
     this.decalNext = 0;
+    this.decalTex = decalTex;
 
-    // ambient motes
-    this.amb = new ParticlePool(260, this.dot, THREE.AdditiveBlending, 2);
-    this.group.add(this.amb.points);
-    this.ambTheme = 'ember';
+    this.scale = 500;
+    this.ambient = AMBIENT_THEMES.ember;
     this.ambAcc = 0;
-    this._v = new THREE.Vector3();
+    this.now = 0;
+    this.last_hit = 0;
   }
 
-  set_viewport(h, fovDeg) {
-    const s = h / (2 * Math.tan((fovDeg * Math.PI / 180) * 0.5));
-    this.add.mat.uniforms.uScale.value = s;
-    this.smoke.mat.uniforms.uScale.value = s;
-    this.amb.mat.uniforms.uScale.value = s;
+  set_viewport(h, fov) {
+    this.scale = h / (2 * Math.tan((fov || 76) * Math.PI / 360));
+    for (const p of [this.add, this.smoke, this.amb]) p.mat.uniforms.uScale.value = this.scale;
+  }
+  set_ambient(name) { this.ambient = AMBIENT_THEMES[name] || AMBIENT_THEMES.ember; this.ambAcc = 0; }
+
+  // ---- expanding shock ring on the floor plane (y = 0.06)
+  ring(x, z, r0, r1, dur, color, o = {}) {
+    const r = this.rings[this.ringNext++ % this.rings.length];
+    r.active = true; r.t = 0; r.dur = dur; r.r0 = r0; r.r1 = r1; r.delay = o.delay || 0; r.color = color;
+    r.y = o.y === undefined ? 0.08 : o.y;
+    r.m.position.set(x, r.y, z);
+    r.m.visible = false;
+    r.mat.color.setHex(color); r.mat.opacity = 0;
   }
 
-  // ---- generic burst on the additive pool
+  // ---- omnidirectional additive point burst
   burst(x, y, z, n, o = {}) {
-    const speed = o.speed ?? 5, life = o.life ?? 0.4, g = o.gravity ?? 9, drag = o.drag ?? 1.4;
-    const cols = o.cols || [[1, 0.5, 0.15], [1, 0.8, 0.35], [1, 0.25, 0.08]];
-    const sz = o.size ?? 0.22, sz1 = o.size1 ?? 0.05;
-    const up = o.up ?? 1.2, bounce = o.bounce ?? 0.0, fade = o.fade ?? 1;
-    const sx = o.spread ?? 0.1, sy = o.spread ?? 0.15;
-    const dir = o.dir || null;
+    const cols = o.cols || [[1, 0.62, 0.2], [1, 0.85, 0.45], [1, 0.32, 0.08]];
+    const speed = o.speed ?? 5, life = o.life ?? 0.5, g = o.gravity ?? 4.5, drag = o.drag ?? 2.2;
+    const sz = o.size ?? 0.12, sz1 = o.size1 ?? 0.02, up = o.up ?? 1.2, fade = o.fade ?? 1.1;
+    const spread = o.spread ?? 0.05, bounce = o.bounce ?? 0;
+    const dir = o.dir, ds = o.dirSpread ?? 0.4;
+    const h = o.flat ?? 1; // horizontal stretch for rings
     for (let i = 0; i < n; i++) {
       const c = cols[(Math.random() * cols.length) | 0];
       let vx, vy, vz;
       if (dir) {
-        const j = o.dirSpread ?? 0.55;
-        vx = (dir.x + rand(-j, j)) * speed * rand(0.35, 1);
-        vy = (dir.y + rand(-j, j)) * speed * rand(0.35, 1);
-        vz = (dir.z + rand(-j, j)) * speed * rand(0.35, 1);
+        const s = speed * rand(0.45, 1), a = Math.random() * TAU, e = rand(-ds, ds), m = rand(-ds, ds);
+        const dl = Math.hypot(dir.x, dir.y, dir.z) || 1;
+        vx = (dir.x / dl + Math.cos(a) * e) * s; vy = (dir.y / dl + rand(-ds, ds) * 0.6) * s + up * 0.4; vz = (dir.z / dl + Math.sin(a) * m) * s;
       } else {
-        const a = Math.random() * TAU, e = rand(-1, 1), s = speed * rand(0.25, 1);
-        const h = Math.sqrt(Math.max(0, 1 - e * e * 0.55));
-        vx = Math.cos(a) * s * h; vy = e * s + up; vz = Math.sin(a) * s * h;
+        const a = Math.random() * TAU, r = Math.sqrt(Math.random()), e = rand(0.15, 1);
+        const s = speed * rand(0.3, 1);
+        vx = Math.cos(a) * s * r * h; vy = e * s + up; vz = Math.sin(a) * s * r * h;
       }
-      this.add.spawn(x + rand(-sx, sx), y + rand(-sy, sy), z + rand(-sx, sx), vx, vy, vz, life * rand(0.55, 1.25), c[0], c[1], c[2], sz * rand(0.7, 1.3), sz1, g, drag, bounce, fade);
+      this.add.spawn(x + rand(-spread, spread), y + rand(-spread, spread), z + rand(-spread, spread), vx, vy, vz, life * rand(0.55, 1.25), c[0], c[1], c[2], sz * rand(0.7, 1.3), sz1, g, drag, bounce, fade);
     }
   }
 
@@ -336,6 +414,7 @@ export class VFX {
     }
   }
 
+  // ---- gore burst with directional spray + floor trail
   blood(x, y, z, dx, dz, amount = 10) {
     const cols = [[0.85, 0.06, 0.04], [0.55, 0.02, 0.02], [1, 0.25, 0.1], [0.4, 0.01, 0.02]];
     this.burst(x, y, z, amount, { speed: 4.6, life: 0.42, up: 0.9, gravity: 13, drag: 1.2, cols, size: 0.16, size1: 0.04 });
@@ -343,9 +422,90 @@ export class VFX {
     if (dx !== undefined && amount >= 8) this.burst(x, y, z, 3, { speed: 3, life: 0.3, cols, size: 0.14, dir: { x: dx, y: 0.5, z: dz }, dirSpread: 0.5 });
   }
 
+  // ---- connecting tracer / hot spark line
+  streak(x, y, z, dx, dy, dz, rgb = [1, 0.85, 0.5], o = {}) {
+    const len = o.len ?? 2.6, life = o.life ?? 0.09, n = o.n ?? 1, speed = o.speed ?? 110, spread = o.spread ?? 0;
+    const l = Math.hypot(dx, dy, dz) || 1;
+    const nx = dx / l, ny = dy / l, nz = dz / l;
+    for (let i = 0; i < n; i++) {
+      const jx = spread ? rand(-spread, spread) : 0, jy = spread ? rand(-spread, spread) : 0, jz = spread ? rand(-spread, spread) : 0;
+      const ml = Math.hypot(nx + jx, ny + jy, nz + jz) || 1;
+      this.streaks.spawn(x, y, z, (nx + jx) / ml, (ny + jy) / ml, (nz + jz) / ml, len * rand(0.7, 1.3), life * rand(0.7, 1.3), rgb[0], rgb[1], rgb[2], speed * rand(0.8, 1.2));
+    }
+  }
+
+  // ---- hot sparks bouncing off a surface along the surface normal (nx,ny,nz)
   sparks(x, y, z, nx, ny, nz, color = [1, 0.8, 0.4], n = 6) {
     const c2 = [color[0] * 0.75, color[1] * 0.6, color[2] * 0.4];
     this.burst(x, y, z, n, { speed: 6.5, life: 0.28, gravity: 11, drag: 1.6, cols: [color, c2, [1, 1, 0.9]], size: 0.13, size1: 0.02, dir: { x: nx, y: ny, z: nz }, dirSpread: 0.75, up: 0.3, spread: 0.03 });
+    // 2-3 bright micro-streaks along the normal
+    this.streak(x, y, z, nx, ny, nz, color, { len: 0.9, life: 0.07, n: Math.min(3, Math.max(1, Math.round(n / 3))), speed: 42, spread: 0.55 });
+  }
+
+  // ---- hit embers: fast outward ring of glowing motes around an impact (reads at range)
+  embers(x, y, z, n = 8, color = [1, 0.75, 0.35], o = {}) {
+    const speed = o.speed ?? 6.2, life = o.life ?? 0.36, size = o.size ?? 0.19;
+    const c2 = [color[0] * 0.7, color[1] * 0.55, color[2] * 0.45];
+    this.burst(x, y, z, n, { speed, life, up: o.up ?? 1.6, gravity: o.gravity ?? 5.5, drag: 2.2, cols: [color, [1, 0.96, 0.82], c2], size, size1: 0.03, flat: 1 });
+  }
+
+  // ---- composite hit effect for a bullet/beam/melee impact at (x,y,z) hit along normal n
+  hit(x, y, z, nx = 0, ny = 0.5, nz = 0, o = {}) {
+    const col = o.color || [1, 0.72, 0.3];
+    const hex = o.hex || 0xffb050;
+    const s = o.scale ?? 1;
+    this.flash(x + nx * 0.08, y + ny * 0.08, z + nz * 0.08, 1.1 * s + (o.flashSize || 0), hex, 0.07);
+    this.sparks(x, y, z, nx, ny, nz, col, Math.round(7 * s));
+    this.embers(x, y, z, Math.round(9 * s), col, { speed: 5.5 * s + 1.2 });
+    this.streak(x, y, z, nx, ny, nz, col, { len: 1.4 * s, life: 0.08, n: 2, speed: 55, spread: 0.5 });
+    if (o.gore) this.blood(x, y, z, -nx * 0.5, -nz * 0.5, o.gore);
+    this.puff(x, y, z, 1, { speed: 0.9, life: 0.4, size: 0.35, size1: 1.2, up: 0.4, cols: o.puffCols || [[0.42, 0.3, 0.26], [0.3, 0.22, 0.2]], alpha: 0.35 });
+  }
+
+  // ---- reticle impact mark: four short ticks + a pinpoint flash at a wall/floor hit
+  mark(x, y, z, nx, ny, nz, color = [1, 0.9, 0.6]) {
+    this.flash(x + nx * 0.05, y + ny * 0.05, z + nz * 0.05, 0.55, 0xfff0c0, 0.06);
+    // two crossed pairs of streaks in the surface plane
+    const ux = Math.abs(ny) > 0.8 ? 1 : 0, uy = Math.abs(ny) > 0.8 ? 0 : 1, uz = 0;
+    const ax = ny * uz - nz * uy, ay = nz * ux - nx * uz, az = nx * uy - ny * ux;
+    const al = Math.hypot(ax, ay, az) || 1;
+    const bx = nz * ay - ny * az, by = nx * az - nz * ax, bz = ny * ax - nx * ay;
+    const bl = Math.hypot(bx, by, bz) || 1;
+    for (const [dx, dy, dz] of [[ax / al, ay / al, az / al], [-ax / al, -ay / al, -az / al], [bx / bl, by / bl, bz / bl], [-bx / bl, -by / bl, -bz / bl]]) {
+      this.streak(x, y, z, dx, dy, dz, color, { len: 0.35, life: 0.11, speed: 14 });
+    }
+  }
+
+  // ---- muzzle blast: directional flare + forward smoke + short streak fan
+  muzzle(x, y, z, dx, dy, dz, color = [1, 0.82, 0.45], o = {}) {
+    const s = o.scale ?? 1;
+    this.flash(x, y, z, 1.5 * s, o.hex ?? 0xffc060, 0.05);
+    this.burst(x, y, z, Math.round(5 * s), { speed: 12 * s, life: 0.14, gravity: 2, drag: 3.2, cols: [color, [1, 0.95, 0.8], [color[0] * 0.6, color[1] * 0.4, color[2] * 0.2]], size: 0.12, size1: 0.02, dir: { x: dx, y: dy, z: dz }, dirSpread: 0.28, up: 0.4 });
+    this.streak(x, y, z, dx, dy, dz, color, { len: 1.1 * s, life: 0.06, n: 2, speed: 34, spread: 0.35 });
+    this.puff(x + dx * 0.3, y + dy * 0.3, z + dz * 0.3, 1, { speed: 1.3, life: 0.5, size: 0.3, size1: 1.4, up: 0.5, cols: [[0.5, 0.48, 0.46], [0.36, 0.34, 0.33]], alpha: 0.3 });
+  }
+
+  // ---- dash trail: ground shock ring + horizontal streaks + dust
+  dash(x, y, z, dx, dz) {
+    this.ring(x, z, 0.3, 2.4, 0.26, 0xff8a3a);
+    this.burst(x, y + 0.4, z, 8, { speed: 4, life: 0.3, gravity: 2, drag: 3, cols: [[1, 0.55, 0.2], [1, 0.8, 0.45]], size: 0.14, size1: 0.02, dir: { x: -dx, y: 0.3, z: -dz }, dirSpread: 0.5 });
+    this.streak(x, y + 0.6, z, -dx, 0, -dz, [1, 0.6, 0.28], { len: 1.6, life: 0.15, n: 3, speed: 12, spread: 0.25 });
+    this.puff(x, 0.35, z, 3, { speed: 2.2, life: 0.6, size: 0.7, size1: 2.0, up: 0.6, cols: [[0.4, 0.3, 0.26], [0.28, 0.22, 0.2]], alpha: 0.4 });
+  }
+
+  // ---- floor decal: 'blood' | 'scorch' | 'crack' | 'acid'.
+  // Signature matches the original caller contract: (kind, x, z, size, y, opacity).
+  decal(kind, x, z, size = 2.2, y = 0.035, opacity = 0.9) {
+    const d = this.decals[this.decalNext++ % this.decals.length];
+    const set = this.decalTex[kind] || this.decalTex.blood;
+    d.mat.map = set[(Math.random() * set.length) | 0];
+    d.mat.opacity = opacity;
+    d.mat.needsUpdate = true;
+    d.active = true; d.t = 0; d.dur = 1;
+    d.m.position.set(x, y, z);
+    d.m.rotation.z = Math.random() * TAU;
+    d.m.scale.set(size, size, 1);
+    d.m.visible = true;
   }
 
   flash(x, y, z, size = 1.2, color = 0xffffff, dur = 0.11) {
@@ -355,64 +515,35 @@ export class VFX {
     f.mat.color.setHex(color); f.sp.scale.set(size, size, 1);
   }
 
-  ring(x, z, r0, r1, dur, color = 0xffa040, o = {}) {
-    const r = this.rings[this.ringNext++ % this.rings.length];
-    r.active = true; r.t = 0; r.dur = dur; r.r0 = r0; r.r1 = r1; r.y = o.y ?? 0.08; r.delay = o.delay || 0;
-    r.m.position.set(x, r.y, z);
-    r.mat.color.setHex(color);
-    r.mat.opacity = 0;
-    const s = Math.max(0.01, r0 * 2);
-    r.m.scale.set(s, s, 1);
-    r.m.visible = false;
-  }
+  // ---- ambient motes drifting around the camera; center = {x, z, wallH} or null
+  update(dt, center) {
+    this.now += dt;
+    this.add.update(dt); this.smoke.update(dt); this.amb.update(dt); this.streaks.update(dt);
 
-  decal(kind, x, z, size = 2.2, y = 0.035, opacity = 0.9) {
-    const set = this.decalTex[kind] || this.decalTex.blood;
-    const d = this.decals[this.decalNext++ % this.decals.length];
-    d.mat.map = set[(Math.random() * set.length) | 0];
-    d.mat.opacity = opacity;
-    d.mat.rotation = Math.random() * TAU;
-    d.mat.needsUpdate = true;
-    d.m.position.set(x, y, z);
-    d.m.scale.set(size, size, 1);
-    d.m.visible = true;
-  }
-
-  // ---- ambient motes drifting around the player, themed per sector
-  set_ambient(theme) { this.ambTheme = AMBIENT_THEMES[theme] ? theme : 'ember'; this.amb.clear(); }
-  update_ambient(dt, px, pz, wallH) {
-    const th = AMBIENT_THEMES[this.ambTheme];
-    const dirty = th.additive ? this.add : this.smoke;
-    this.ambAcc += dt * th.rate;
-    while (this.ambAcc >= 1) {
-      this.ambAcc -= 1;
-      const a = Math.random() * TAU, r = rand(2, 20);
-      const x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
-      const y = th.rise < 0 ? rand(wallH * 0.5, wallH - 0.3) : rand(0.1, wallH - 0.6);
-      const c = th.cols[(Math.random() * th.cols.length) | 0];
-      this.amb.spawn(x, y, z, rand(-0.35, 0.35), th.rise * rand(0.4, 1), rand(-0.35, 0.35), th.life * rand(0.6, 1.2), c[0], c[1], c[2], th.size * rand(0.6, 1.5), th.size * 0.4, 0, 0.25, 0, 1.4);
+    if (center && dt > 0) {
+      const th = this.ambient;
+      this.ambAcc += dt * th.rate;
+      while (this.ambAcc >= 1) {
+        this.ambAcc -= 1;
+        const a = Math.random() * TAU, r = rand(3, 19);
+        const c = th.cols[(Math.random() * th.cols.length) | 0];
+        const life = th.life * rand(0.6, 1.3);
+        this.amb.spawn(center.x + Math.cos(a) * r, rand(0.15, Math.max(1.2, (center.wallH || 5) - 0.4)), center.z + Math.sin(a) * r,
+          rand(-th.drift, th.drift), th.rise * rand(0.5, 1.5), rand(-th.drift, th.drift), life, c[0] * 0.8, c[1] * 0.8, c[2] * 0.8, th.size, th.size * 0.3, 0, 0.2, 0, 1.4);
+      }
     }
-  }
 
-  update(dt, amb = null) {
-    this.add.update(dt);
-    this.smoke.update(dt);
-    this.amb.update(dt);
-    if (amb) this.update_ambient(dt, amb.x, amb.z, amb.wallH);
-    // rings
     for (const r of this.rings) {
       if (!r.active) continue;
-      if (r.delay > 0) { r.delay -= dt; continue; }
-      if (!r.m.visible) r.m.visible = true;
+      if (r.delay > 0) { r.delay -= dt; if (r.delay > 0) continue; r.m.visible = true; }
       r.t += dt;
-      const k = clamp01(r.t / r.dur);
+      const k = r.t / r.dur;
+      if (k >= 1) { r.active = false; r.m.visible = false; continue; }
       const e = 1 - Math.pow(1 - k, 2.4);
-      const rad = r.r0 + (r.r1 - r.r0) * e;
-      r.m.scale.set(rad * 2, rad * 2, 1);
-      r.mat.opacity = Math.pow(1 - k, 1.5) * 0.95;
-      if (k >= 1) { r.active = false; r.m.visible = false; }
+      const s = (r.r0 + (r.r1 - r.r0) * e) * 2;
+      r.m.scale.set(s, s, 1);
+      r.mat.opacity = Math.pow(1 - k, 1.5) * 0.92;
     }
-    // flashes
     for (const f of this.flashes) {
       if (!f.active) continue;
       f.t += dt;
@@ -422,15 +553,16 @@ export class VFX {
       f.sp.scale.set(s, s, 1);
       f.mat.opacity = Math.pow(1 - k, 1.4);
     }
+    for (const d of this.decals) {
+      // floor decals persist until the ring buffer overwrites them or the level clears
+    }
   }
 
   clear() {
-    this.add.clear(); this.smoke.clear(); this.amb.clear();
+    this.add.clear(); this.smoke.clear(); this.amb.clear(); this.streaks.clear();
     for (const r of this.rings) { r.active = false; r.m.visible = false; }
     for (const f of this.flashes) { f.active = false; f.sp.visible = false; }
-    for (const d of this.decals) { d.m.visible = false; d.mat.opacity = 0; }
+    for (const d of this.decals) { d.active = false; d.m.visible = false; d.mat.opacity = 0; }
     this.ambAcc = 0; this.ringNext = 0; this.flashNext = 0; this.decalNext = 0;
   }
 }
-
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }

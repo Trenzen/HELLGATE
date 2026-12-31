@@ -13,10 +13,10 @@ const PALETTES = [
 ];
 
 const PICKUP_CHARS = {
-  '+': 'medkit', m: 'medkit_big', a: 'armor', A: 'ammo', s: 'shells', R: 'rockets', C: 'cells',
+  '+': 'medkit', m: 'medkit_big', a: 'armor', A: 'ammo', K: 'belt', s: 'shells', R: 'rockets', C: 'cells',
   S: 'scattergun', V: 'vulcan', L: 'nova',
 };
-const ENEMY_CHARS = { e: 'grunt', i: 'imp', b: 'brute', t: 'tyrant', h: 'hound' };
+const ENEMY_CHARS = { e: 'grunt', i: 'imp', b: 'brute', t: 'tyrant', h: 'hound', w: 'wisp' };
 
 function repeat_tex(tex, rx, ry) {
   const t = tex.clone();
@@ -48,9 +48,15 @@ export class World {
     this.barrel_spawns = [];
     this.vent_spawns = [];
     this.lockdown = null;
+    this.boss_rooms = level.boss_rooms || [];
     this.spawn = { x: 0, z: 0 };
     this.exit_cx = 0; this.exit_cz = 0;
     this.flow = new Int32Array(n).fill(-2);
+    // three lane fields: 0 = direct to player, 1 = right flank, 2 = left flank
+    this.flows = [this.flow, new Int32Array(n), new Int32Array(n)];
+    this.flow_dist = new Float32Array(n);
+    this._heap_i = new Int32Array(n * 4);
+    this._heap_d = new Float32Array(n * 4);
     this.group = new THREE.Group();
     this.disposables = [];
     this._parse();
@@ -218,9 +224,11 @@ export class World {
   set_exit_unlocked(v) {
     if (this.exit_unlocked === v) return;
     this.exit_unlocked = v;
+    // RED = sealed, GREEN = tithe paid / gate open. Pad, glow, light and beacon strip all flip together.
     this.exit_pad_mat.color.setHex(v ? 0x36ff7a : 0xff2a1a);
     this.exit_glow_mat.map = v ? this.textures.glow.green : this.textures.glow.red;
     this.exit_glow_mat.color.setHex(v ? 0x55ff88 : 0xff3322);
+    this.exit_glow_mat.opacity = v ? 0.62 : 0.5;
     this.exit_glow_mat.needsUpdate = true;
     this.exit_light.color.setHex(v ? 0x44ff77 : 0xff3322);
     this.exit_light.intensity = v ? 34 : 20;
@@ -232,9 +240,12 @@ export class World {
       this.lava_tex.offset.y = (Math.sin(t * 0.6) * 0.02 + t * 0.02) % 1;
     }
     if (this.exit_glow) {
-      const s = 4.2 + Math.sin(t * 3.2) * 0.5;
+      // sealed gate: fast urgent red pulse. open gate: slow steady green swell.
+      const rate = this.exit_unlocked ? 2.2 : 5.2;
+      const s = (this.exit_unlocked ? 4.4 : 4.0) + Math.sin(t * rate) * (this.exit_unlocked ? 0.35 : 0.65);
       this.exit_glow.scale.set(s, s, 1);
-      this.exit_light.intensity = (this.exit_unlocked ? 34 : 20) + Math.sin(t * 4.1) * 5;
+      this.exit_light.intensity = (this.exit_unlocked ? 34 : 22) + Math.sin(t * rate) * (this.exit_unlocked ? 4 : 9);
+      this.exit_glow_mat.opacity = (this.exit_unlocked ? 0.62 : 0.5) + Math.sin(t * rate) * 0.14;
     }
   }
 
@@ -291,45 +302,101 @@ export class World {
     return this.raycast(x1, z1, dx / d, dz / d, d) >= d - 0.05;
   }
 
-  // Dijkstra flow field toward (px,pz). flow[cell] = next cell index toward target, target = -1.
-  build_flow(px, pz) {
-    const n = this.w * this.h;
-    const dist = this.flow_dist || (this.flow_dist = new Float32Array(n));
-    const done = this.flow_done || (this.flow_done = new Uint8Array(n));
-    dist.fill(Infinity); done.fill(0); this.flow.fill(-2);
-    const c = this.cell_of(px, pz);
-    let start = this.idx(Math.max(0, Math.min(this.w - 1, c.cx)), Math.max(0, Math.min(this.h - 1, c.cz)));
-    if (this.solid[start]) return;
-    dist[start] = 0; this.flow[start] = -1;
-    // simple O(n^2) Dijkstra is plenty for grids under ~1200 cells
-    for (let iter = 0; iter < n; iter++) {
-      let best = -1, bd = Infinity;
-      for (let i = 0; i < n; i++) if (!done[i] && dist[i] < bd) { bd = dist[i]; best = i; }
-      if (best === -1) break;
-      done[best] = 1;
-      const bx = best % this.w, bz = (best - bx) / this.w;
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+  // nearest walkable cell to (cx,cz), searched in rings up to 4 cells out
+  _nearest_open(cx, cz) {
+    cx = Math.max(0, Math.min(this.w - 1, cx)); cz = Math.max(0, Math.min(this.h - 1, cz));
+    if (!this.solid[this.idx(cx, cz)]) return this.idx(cx, cz);
+    for (let r = 1; r <= 4; r++) {
+      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+        const x = cx + dx, z = cz + dz;
+        if (x < 0 || z < 0 || x >= this.w || z >= this.h) continue;
+        if (!this.solid[this.idx(x, z)]) return this.idx(x, z);
+      }
+    }
+    return -1;
+  }
+
+  // 8-neighbour Dijkstra into `flow` with a binary heap. No corner cutting, lava costs 6.
+  _dijkstra(flow, start) {
+    const n = this.w * this.h, dist = this.flow_dist, hi = this._heap_i, hd = this._heap_d;
+    dist.fill(Infinity); flow.fill(-2);
+    if (start < 0 || this.solid[start]) return false;
+    dist[start] = 0; flow[start] = -1;
+    let hn = 0;
+    const push = (i, d) => {
+      let k = hn++; hi[k] = i; hd[k] = d;
+      while (k > 0) {
+        const p = (k - 1) >> 1;
+        if (hd[p] <= hd[k]) break;
+        const ti = hi[p], td = hd[p]; hi[p] = hi[k]; hd[p] = hd[k]; hi[k] = ti; hd[k] = td; k = p;
+      }
+    };
+    const pop = () => {
+      const top = hi[0]; hn--;
+      if (hn > 0) {
+        hi[0] = hi[hn]; hd[0] = hd[hn];
+        let k = 0;
+        for (;;) {
+          const l = k * 2 + 1, r = l + 1; let m = k;
+          if (l < hn && hd[l] < hd[m]) m = l;
+          if (r < hn && hd[r] < hd[m]) m = r;
+          if (m === k) break;
+          const ti = hi[m], td = hd[m]; hi[m] = hi[k]; hd[m] = hd[k]; hi[k] = ti; hd[k] = td; k = m;
+        }
+      }
+      return top;
+    };
+    push(start, 0);
+    while (hn > 0) {
+      const cur = pop();
+      const cd = dist[cur];
+      const bx = cur % this.w, bz = (cur - bx) / this.w;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
         const nx = bx + dx, nz = bz + dz;
         if (!this.in_bounds(nx, nz)) continue;
         const ni = this.idx(nx, nz);
-        if (this.solid[ni] || done[ni]) continue;
-        const cost = this.lava[ni] ? 6 : 1;
-        const nd = bd + cost;
-        if (nd < dist[ni]) { dist[ni] = nd; this.flow[ni] = best; }
+        if (this.solid[ni]) continue;
+        // diagonals only when both orthogonals are open — keeps demons off wall corners
+        if (dx && dz && (this.solid[this.idx(bx + dx, bz)] || this.solid[this.idx(bx, bz + dz)])) continue;
+        const nd = cd + (dx && dz ? 1.4142 : 1) * (this.lava[ni] ? 6 : 1);
+        if (nd < dist[ni]) { dist[ni] = nd; flow[ni] = cur; push(ni, nd); }
       }
     }
+    return true;
   }
 
-  // direction from (x,z) toward the player along the flow field; null if unreachable
-  flow_dir(x, z) {
+  // direct flow field toward (px,pz). Kept as the public single-field API.
+  build_flow(px, pz) {
+    const c = this.cell_of(px, pz);
+    this._dijkstra(this.flows[0], this._nearest_open(c.cx, c.cz));
+  }
+
+  // three lane fields around the player: direct, right flank, left flank
+  build_flows(px, pz, yaw = 0) {
+    const c = this.cell_of(px, pz);
+    const mid = this._nearest_open(c.cx, c.cz);
+    this._dijkstra(this.flows[0], mid);
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const off = 3.4;
+    const cr = this.cell_of(px + rx * off, pz + rz * off);
+    const cl = this.cell_of(px - rx * off, pz - rz * off);
+    const sr = this._nearest_open(cr.cx, cr.cz), sl = this._nearest_open(cl.cx, cl.cz);
+    this._dijkstra(this.flows[1], sr >= 0 ? sr : mid);
+    this._dijkstra(this.flows[2], sl >= 0 ? sl : mid);
+  }
+
+  // direction from (x,z) toward the player along lane flow field; null if unreachable
+  flow_dir(x, z, lane = 0) {
     const c = this.cell_of(x, z);
     if (!this.in_bounds(c.cx, c.cz)) return null;
+    const flow = lane < 0 ? this.flows[2] : lane > 0 ? this.flows[1] : this.flows[0];
     const i = this.idx(c.cx, c.cz);
-    const next = this.flow[i];
+    const next = flow[i];
     if (next === undefined || next < 0) return null;
     const nx = next % this.w, nz = (next - nx) / this.w;
-    const p = this.cell_center(nx, nz);
-    return p;
+    return this.cell_center(nx, nz);
   }
 
   dispose() {
@@ -339,3 +406,4 @@ export class World {
     this.disposables = [];
   }
 }
+

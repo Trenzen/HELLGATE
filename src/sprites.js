@@ -550,6 +550,25 @@ function icon_ammo() {
   return c;
 }
 
+function icon_belt() {
+  const c = make_canvas(32, 32), g = c.getContext('2d');
+  const gr = g.createRadialGradient(16, 16, 2, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,160,70,0.35)'); gr.addColorStop(1, 'rgba(255,120,40,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  // ammo can, orange hazard livery
+  r(g, 4, 12, 24, 15, OUT); r(g, 5, 13, 22, 13, '#6a4a1e');
+  r(g, 5, 13, 22, 3, '#a8762c'); r(g, 5, 23, 22, 3, '#3e2a10');
+  r(g, 6, 17, 20, 5, '#1d1408');
+  // linked belt of brass rounds
+  for (let i = 0; i < 5; i++) {
+    const x = 7 + i * 4;
+    r(g, x, 17, 3, 5, '#d6a637'); r(g, x, 16, 3, 2, '#f0c24a'); r(g, x + 1, 15, 1, 1, '#fff0b0');
+  }
+  r(g, 13, 9, 6, 4, '#3a2a14'); r(g, 14, 8, 4, 1, '#c08a3a');
+  r(g, 7, 20, 18, 1, '#5a421e');
+  return c;
+}
+
 function icon_shells() {
   const c = make_canvas(32, 32), g = c.getContext('2d');
   const gr = g.createRadialGradient(16, 16, 2, 16, 16, 16);
@@ -711,6 +730,71 @@ function hound_corpse() {
   return c;
 }
 
+// ============================================================ WISP (flying caster — the ground is no longer safe)
+function wisp_frame(mode) {
+  const c = make_canvas(84, 68), g = c.getContext('2d');
+  const attack = mode === 'attack';
+  const flap = mode === 'walkB' ? 1 : -1;
+  const H = '#17263c', L = '#2c4d78', D = '#0c1524', CY = '#5ee6ff', CL = '#d5fbff', HOT = '#ffffff';
+  // cold flame halo behind the body
+  const gr = g.createRadialGradient(42, 34, 2, 42, 34, 32);
+  gr.addColorStop(0, 'rgba(110,230,255,0.55)'); gr.addColorStop(0.55, 'rgba(40,120,200,0.28)'); gr.addColorStop(1, 'rgba(10,30,80,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 84, 68);
+  // bat wings: membrane + bone strut, flap swaps tip height
+  for (const side of [-1, 1]) {
+    const ox = side < 0 ? 0 : 84;
+    const tipX = 42 + side * 40, tipY = attack ? 10 : (flap > 0 ? 14 : 34);
+    const midY = flap > 0 ? 26 : 40;
+    poly(g, [[42 + side * 8, 30], [tipX, tipY], [42 + side * 33, midY + 6], [42 + side * 28, midY + 16], [42 + side * 16, midY + 10], [42 + side * 10, 40]], D);
+    poly(g, [[42 + side * 10, 31], [tipX - side * 3, tipY + 3], [42 + side * 30, midY + 8], [42 + side * 24, midY + 13]], L);
+    curve(g, [[42 + side * 8, 30], [tipX - side * 6, tipY + 2]], 2.2, H, OUT);
+    curve(g, [[42 + side * 14, midY + 8], [42 + side * 30, midY + 15]], 1.4, H);
+  }
+  // trailing tatters
+  for (let i = 0; i < 3; i++) {
+    const bx = 36 + i * 6, len = 10 + (i % 2) * 5 + (flap > 0 ? 3 : 0);
+    poly(g, [[bx, 46], [bx + 3, 46], [bx + 1 + (i - 1) * 3, 46 + len]], i % 2 ? H : D);
+  }
+  // hooded skull body
+  poly(g, [[42, 12], [56, 26], [55, 42], [42, 50], [29, 42], [28, 26]], OUT);
+  poly(g, [[42, 14], [54, 27], [53, 41], [42, 48], [31, 41], [30, 27]], H);
+  poly(g, [[42, 15], [49, 25], [42, 30], [35, 25]], L);
+  // burning core
+  glow_ball(g, 42, 34, attack ? 12 : 9, ['rgba(90,220,255,0.55)', 'rgba(94,230,255,0.85)', CL, HOT]);
+  // eyes
+  const ecol = attack ? HOT : CY;
+  r(g, 35, 28, 5, 3, attack ? ecol : '#081018'); r(g, 44, 28, 5, 3, attack ? ecol : '#081018');
+  r(g, 36, 28, 3, 2, ecol); r(g, 45, 28, 3, 2, ecol);
+  // crown of ice spikes
+  for (const [sx, sy] of [[34, 14], [42, 8], [50, 14]]) poly(g, [[sx - 3, sy + 6], [sx, sy], [sx + 3, sy + 6]], CY);
+  // mouth / cast
+  if (attack) {
+    oell(g, 42, 41, 6, 5, '#0a1420', OUT, 1.4);
+    glow_ball(g, 42, 41, 5, ['rgba(120,240,255,0.8)', CL, HOT]);
+  } else {
+    r(g, 39, 41, 6, 2, '#081018');
+    r(g, 38, 42, 8, 1, CY);
+  }
+  // motes around it
+  for (const [mx, my, mr] of [[18, 22, 2], [66, 30, 2], [24, 50, 1.6], [62, 50, 1.6], [42, 62, 1.8]]) {
+    g.fillStyle = 'rgba(140,240,255,0.75)'; g.beginPath(); g.arc(mx, my, mr, 0, Math.PI * 2); g.fill();
+  }
+  return c;
+}
+
+function wisp_corpse() {
+  const c = make_canvas(84, 34), g = c.getContext('2d');
+  ell(g, 42, 27, 36, 6, 'rgba(30,70,110,0.55)');
+  ell(g, 40, 25, 22, 5, 'rgba(50,110,170,0.6)');
+  // shattered hood + scorched wing bones
+  poly(g, [[28, 24], [42, 12], [56, 24], [50, 26], [42, 20], [34, 26]], '#1a2c44');
+  curve(g, [[30, 22], [12, 12], [6, 20]], 2.6, '#2c4d78', OUT);
+  curve(g, [[54, 22], [72, 12], [78, 20]], 2.6, '#2c4d78', OUT);
+  glow_ball(g, 42, 23, 6, ['rgba(90,220,255,0.4)', 'rgba(94,230,255,0.7)', '#d5fbff']);
+  for (const [sx, sy] of [[20, 26], [60, 28], [70, 24], [14, 24]]) r(g, sx, sy, 2, 2, '#5ee6ff');
+  return c;
+}
+
 // ============================================================ export
 function frame_set(fn, name) {
   return {
@@ -727,6 +811,7 @@ export function build_enemy_art() {
     brute: { frames: frame_set(brute_frame), corpse: sprite_tex(brute_corpse()) },
     tyrant: { frames: frame_set(tyrant_frame), corpse: sprite_tex(tyrant_corpse()) },
     hound: { frames: frame_set(hound_frame), corpse: sprite_tex(hound_corpse()) },
+    wisp: { frames: frame_set(wisp_frame), corpse: sprite_tex(wisp_corpse()) },
   };
 }
 
@@ -737,6 +822,7 @@ export function build_pickup_art() {
     medkit_big: { tex: mk(icon_medkit(true)), w: 1.65 },
     armor: { tex: mk(icon_armor()), w: 1.55 },
     ammo: { tex: mk(icon_ammo()), w: 1.55 },
+    belt: { tex: mk(icon_belt()), w: 1.55 },
     shells: { tex: mk(icon_shells()), w: 1.45 },
     rockets: { tex: mk(icon_rockets()), w: 1.7 },
     cells: { tex: mk(icon_cells()), w: 1.6 },

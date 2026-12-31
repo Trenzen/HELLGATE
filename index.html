@@ -29,7 +29,7 @@
       <div id="chain-tier">×1.00</div>
       <div id="chain-bar"><div id="chain-fill"></div></div>
     </div>
-    <div id="rip-hint" class="hidden"><kbd>V</kbd> RIP</div>
+    <div id="rip-hint" class="hidden"><kbd>F</kbd> RIP</div>
     <div id="overcharge" class="hidden"><span id="oc-label">OVERCHARGE</span> <span id="oc-t">0.0s</span></div>
     <div id="topbar">
       <div id="levelinfo"><div id="lvl-code">SECTOR 01</div><div id="lvl-name">BLOODWORKS</div></div>
@@ -62,7 +62,7 @@
           <div class="wslots" id="primary-slots"></div>
         </div>
         <div class="wrow">
-          <div class="wrow-label">SECONDARY <span class="keys"><kbd>Q</kbd></span> <span class="fire">RMB / F</span></div>
+          <div class="wrow-label">SECONDARY <span class="keys"><kbd>Q</kbd></span> <span class="fire">RMB</span></div>
           <div class="wslots" id="secondary-slots"></div>
         </div>
       </div>
@@ -120,10 +120,10 @@
           <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div>Move</div>
           <div><kbd>MOUSE</kbd></div><div>Look around</div>
           <div><kbd>LMB</kbd> hold</div><div>Fire PRIMARY weapon</div>
-          <div><kbd>RMB</kbd> or <kbd>F</kbd></div><div>Fire SECONDARY weapon</div>
+          <div><kbd>RMB</kbd></div><div>Fire SECONDARY weapon</div>
           <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></div><div>Pick primary — Ripper / Scattergun / Vulcan</div>
           <div><kbd>Q</kbd> or wheel</div><div>Cycle secondary — Thumper / Nova Lance</div>
-          <div><kbd>V</kbd> or middle mouse</div><div>RIP — execute a wounded demon, heal, refill a dash, reset the cooldown</div>
+          <div><kbd>F</kbd> or middle mouse</div><div>RIP — execute a wounded demon, heal, refill a dash, reset the cooldown</div>
           <div><kbd>SHIFT</kbd></div><div>Demon-dash — two charges, dodges fire while dashing</div>
           <div><kbd>SPACE</kbd></div><div>Jump</div>
           <div><kbd>M</kbd></div><div>Mute / unmute</div>
@@ -134,6 +134,9 @@
           <label>Mouse sensitivity <input type="range" id="set-sens" min="0.3" max="2.5" step="0.05" value="1"> <output id="out-sens">1.00</output></label>
           <label>Music volume <input type="range" id="set-music" min="0" max="1" step="0.05" value="0.6"> <output id="out-music">60%</output></label>
           <label>SFX volume <input type="range" id="set-sfx" min="0" max="1" step="0.05" value="0.9"> <output id="out-sfx">90%</output></label>
+          <label>Gamepad look sensitivity <input type="range" id="set-pad-sens" min="0.4" max="2.5" step="0.05" value="1"> <output id="out-pad-sens">1.00</output></label>
+          <label>Gamepad deadzone <input type="range" id="set-dead" min="0.05" max="0.35" step="0.01" value="0.18"> <output id="out-dead">0.18</output></label>
+          <label>Invert Y (mouse + pad) <input type="checkbox" id="set-invert"></label>
         </div>
         <p class="tip">TIP: Every kill pays tithe. Fill the tithe bar to open the exit gate — then decide whether to leave or stay and chain for a higher rank. Stall and HELL PRESSURE overflows into a SURGE. Shoot barrels, RIP wounded demons, and never stop moving.</p>
       </div>
@@ -160,7 +163,7 @@
         </div>
       </div>
       <div class="modal-controls">
-        <span><kbd>WASD</kbd> move</span><span><kbd>LMB</kbd> primary</span><span><kbd>RMB</kbd> secondary</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> primary</span><span><kbd>Q</kbd> secondary</span><span><kbd>V</kbd> rip</span><span><kbd>SHIFT</kbd> dash</span><span><kbd>SPACE</kbd> jump</span>
+        <span><kbd>WASD</kbd> move</span><span><kbd>LMB</kbd> primary</span><span><kbd>RMB</kbd> secondary</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> primary</span><span><kbd>Q</kbd> secondary</span><span><kbd>F</kbd> rip</span><span><kbd>SHIFT</kbd> dash</span><span><kbd>SPACE</kbd> jump</span>
       </div>
     </div>
   </div>

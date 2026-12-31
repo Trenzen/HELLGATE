@@ -1,0 +1,458 @@
+// Procedural sector generator for HELLGATE.
+// Every sector is rebuilt from a seed: rectangular halls joined by L-corridors
+// with one or two loops, lava pools, wall pillars, then props and hostiles
+// placed by role relative to the spawn and the exit gate.
+import { mulberry32, hash_str } from './rng.js';
+
+export const GEN_W = 34;
+export const GEN_H = 26;
+
+// Per-sector generation budgets. Order follows LEVELS (0..6).
+// enemies: weighted counts per type; weapons: guaranteed weapon pickups;
+// pick: pickup counts by map char; lava: target pool cells; pillars: rooms
+// that get 1-2 wall pillars; matB: chance a plain wall cell is an accent wall.
+// Boss house rule (maya): sectors 1-4 carry ONE tyrant; every sector after adds +1.
+export const BOSS_COUNTS = [1, 1, 1, 1, 2, 3, 4];
+
+export const SECTOR_SPECS = [
+  {
+    rooms: 8, loops: 1, matB: 0.10,
+    enemies: { e: 8, i: 4, b: 1, t: 1 },
+    weapons: ['S', 'L'],
+    pick: { '+': 1, m: 2, a: 2, A: 3, K: 0, s: 2, R: 1, C: 0 },
+    lava: 8, pillars: 2, barrels: 9, vents: 4,
+  },
+  {
+    rooms: 9, loops: 1, matB: 0.12,
+    enemies: { e: 10, i: 3, b: 2, t: 1, h: 1, w: 1 },
+    weapons: ['S', 'V', 'L'],
+    pick: { '+': 1, m: 1, a: 3, A: 2, K: 1, s: 3, R: 0, C: 0 },
+    lava: 22, pillars: 1, barrels: 10, vents: 4,
+  },
+  {
+    rooms: 9, loops: 2, matB: 0.12,
+    enemies: { e: 12, i: 2, b: 2, t: 1, h: 2, w: 2 },
+    weapons: ['S', 'V', 'L'],
+    pick: { '+': 1, m: 2, a: 2, A: 3, K: 1, s: 1, R: 0, C: 1 },
+    lava: 22, pillars: 2, barrels: 12, vents: 4,
+  },
+  {
+    rooms: 9, loops: 1, matB: 0.14,
+    enemies: { e: 7, i: 4, b: 2, t: 1, h: 2, w: 2 },
+    weapons: ['S', 'S', 'L'],
+    pick: { '+': 1, m: 3, a: 1, A: 1, K: 1, s: 1, R: 1, C: 0 },
+    lava: 6, pillars: 2, barrels: 7, vents: 5,
+  },
+  {
+    rooms: 9, loops: 2, matB: 0.14,
+    enemies: { e: 8, i: 4, b: 2, t: 2, h: 3, w: 3 },
+    weapons: ['S', 'S', 'V'],
+    pick: { '+': 1, m: 3, a: 1, A: 1, K: 2, s: 1, R: 1, C: 1 },
+    lava: 14, pillars: 1, barrels: 7, vents: 5,
+  },
+  {
+    rooms: 10, loops: 2, matB: 0.16,
+    enemies: { e: 8, i: 3, b: 2, t: 3, h: 3, w: 3 },
+    weapons: ['S', 'S', 'L'],
+    pick: { '+': 1, m: 3, a: 1, A: 1, K: 2, s: 2, R: 1, C: 0 },
+    lava: 0, pillars: 3, barrels: 9, vents: 5,
+  },
+  {
+    rooms: 10, loops: 2, matB: 0.18,
+    enemies: { e: 4, i: 6, b: 2, t: 4, h: 4, w: 4 },
+    weapons: ['S', 'S'],
+    pick: { '+': 1, m: 4, a: 1, A: 1, K: 2, s: 1, R: 1, C: 1 },
+    lava: 16, pillars: 2, barrels: 8, vents: 6,
+  },
+];
+
+export function level_seed(run_seed, index) {
+  return hash_str(String(run_seed >>> 0) + ':' + index + ':sector');
+}
+
+const WALKABLE_4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+function flood_reach(rows, from) {
+  const h = rows.length, w = rows[0].length;
+  const seen = new Uint8Array(w * h);
+  const q = [from[1] * w + from[0]];
+  seen[q[0]] = 1;
+  for (let i = 0; i < q.length; i++) {
+    const k = q[i], x = k % w, z = (k - x) / w;
+    for (const [dx, dz] of WALKABLE_4) {
+      const nx = x + dx, nz = z + dz;
+      if (nx < 0 || nz < 0 || nx >= w || nz >= h) continue;
+      const k2 = nz * w + nx;
+      if (seen[k2] || rows[nz][nx] === '#') continue;
+      seen[k2] = 1; q.push(k2);
+    }
+  }
+  return { seen, count: q.length };
+}
+
+function gen_fail(reason) {
+  const e = new Error('gen: ' + reason);
+  e.gen = true;
+  return e;
+}
+
+function try_generate(index, seed) {
+  const spec = SECTOR_SPECS[index % SECTOR_SPECS.length];
+  const rnd = mulberry32((seed >>> 0) || 1);
+  const ri = (n) => Math.floor(rnd() * n);
+  const pick = (a) => a[ri(a.length)];
+  const shuffle = (a) => {
+    for (let i = a.length - 1; i > 0; i--) { const j = ri(i + 1); const t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  };
+  const W = GEN_W, H = GEN_H;
+  const g = [];
+  for (let z = 0; z < H; z++) g.push(new Array(W).fill('#'));
+  const key = (x, z) => z * W + x;
+
+  // ---------------- rooms: 8-10 halls with a 2-cell margin
+  const rooms = [];
+  for (let t = 0; t < 3000 && rooms.length < spec.rooms; t++) {
+    const rw = 4 + ri(5);          // 4..8 cols
+    const rh = 3 + ri(4);          // 3..6 rows
+    const rx = 1 + ri(W - 2 - rw);
+    const rz = 1 + ri(H - 2 - rh);
+    let ok = true;
+    for (const r of rooms) {
+      if (rx < r.x + r.w + 1 && rx + rw + 1 > r.x && rz < r.z + r.h + 1 && rz + rh + 1 > r.z) { ok = false; break; }
+    }
+    if (!ok) continue;
+    rooms.push({ x: rx, z: rz, w: rw, h: rh, cx: rx + (rw >> 1), cz: rz + (rh >> 1) });
+  }
+  if (rooms.length < spec.rooms) throw gen_fail('room packing ' + rooms.length);
+  for (const r of rooms) for (let z = r.z; z < r.z + r.h; z++) for (let x = r.x; x < r.x + r.w; x++) g[z][x] = '.';
+
+  // ---------------- spawn (P) and exit (X) at the farthest room pair
+  let si = 0, ei = 1, far = -1;
+  for (let a = 0; a < rooms.length; a++) for (let b = 0; b < rooms.length; b++) {
+    if (a === b) continue;
+    const d = Math.abs(rooms[a].cx - rooms[b].cx) + Math.abs(rooms[a].cz - rooms[b].cz);
+    if (d > far) { far = d; si = a; ei = b; }
+  }
+
+  // ---------------- corridors: randomized Prim spanning tree + loops
+  const carve_h = (x1, x2, z) => { for (let x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) g[z][x] = '.'; };
+  const carve_v = (z1, z2, x) => { for (let z = Math.min(z1, z2); z <= Math.max(z1, z2); z++) g[z][x] = '.'; };
+  const carve_l = (a, b) => {
+    if (rnd() < 0.5) { carve_h(a.cx, b.cx, a.cz); carve_v(a.cz, b.cz, b.cx); }
+    else { carve_v(a.cz, b.cz, a.cx); carve_h(a.cx, b.cx, b.cz); }
+  };
+  const linked = new Set();
+  const lk = (a, b) => linked.add(Math.min(a, b) * 64 + Math.max(a, b));
+  const in_tree = new Set([si]);
+  while (in_tree.size < rooms.length) {
+    let ba = -1, bb = -1, bd = 1e9;
+    for (const a of in_tree) for (let b = 0; b < rooms.length; b++) {
+      if (in_tree.has(b)) continue;
+      const ra = rooms[a], rb = rooms[b];
+      const d = Math.abs(ra.cx - rb.cx) + Math.abs(ra.cz - rb.cz) + rnd() * 5;
+      if (d < bd) { bd = d; ba = a; bb = b; }
+    }
+    carve_l(rooms[ba], rooms[bb]);
+    lk(ba, bb);
+    in_tree.add(bb);
+  }
+  for (let k = 0; k < spec.loops; k++) {
+    const cand = [];
+    for (let a = 0; a < rooms.length; a++) for (let b = a + 1; b < rooms.length; b++) {
+      if (linked.has(a * 64 + b)) continue;
+      const d = Math.abs(rooms[a].cx - rooms[b].cx) + Math.abs(rooms[a].cz - rooms[b].cz);
+      if (d <= 30) cand.push([a, b]);
+    }
+    if (!cand.length) break;
+    const [a, b] = pick(cand);
+    carve_l(rooms[a], rooms[b]);
+    lk(a, b);
+  }
+
+  // ---------------- P, X, Z
+  const interior = (r, x, z) => x > r.x && x < r.x + r.w - 1 && z > r.z && z < r.z + r.h - 1;
+  const room_at = (x, z) => rooms.find((r) => x >= r.x && x < r.x + r.w && z >= r.z && z < r.z + r.h) || null;
+
+  const P = { x: rooms[si].cx, z: rooms[si].cz };
+  g[P.z][P.x] = 'P';
+  const X = { x: rooms[ei].cx, z: rooms[ei].cz };
+  if (g[X.z][X.x] !== '.') throw gen_fail('exit centre not open');
+  g[X.z][X.x] = 'X';
+
+  // lockdown arena: a room that is neither the spawn nor the exit, as far from both as possible
+  let zi = -1, zbest = -1;
+  for (let i = 0; i < rooms.length; i++) {
+    if (i === si || i === ei) continue;
+    const r = rooms[i];
+    const score = Math.min(Math.abs(r.cx - P.x) + Math.abs(r.cz - P.z), Math.abs(r.cx - X.x) + Math.abs(r.cz - X.z));
+    if (score > zbest) { zbest = score; zi = i; }
+  }
+  if (zi < 0) throw gen_fail('no lockdown room');
+  const Z = { x: rooms[zi].cx, z: rooms[zi].cz };
+  if (g[Z.z][Z.x] !== '.') throw gen_fail('lockdown centre not open');
+  g[Z.z][Z.x] = 'Z';
+
+  const reserved = new Set([key(P.x, P.z), key(X.x, X.z), key(Z.x, Z.z)]);
+
+  // ---------------- pillars: single wall cells inside rooms, off the corridor cross
+  const pillar_rooms = shuffle(rooms.map((_, i) => i).filter((i) => i !== si && i !== ei && i !== zi));
+  let pillars_left = spec.pillars;
+  for (const i of pillar_rooms) {
+    if (pillars_left <= 0) break;
+    const r = rooms[i];
+    const want = pillars_left >= 2 && rnd() < 0.45 ? 2 : 1;
+    let placed = 0;
+    for (let t = 0; t < 30 && placed < want; t++) {
+      const x = r.x + 1 + ri(r.w - 2), z = r.z + 1 + ri(r.h - 2);
+      if (x === r.cx || z === r.cz) continue;
+      if (g[z][x] !== '.') continue;
+      if (reserved.has(key(x, z))) continue;
+      // keep pillars free-standing: all 8 neighbours must be open floor
+      let open = true;
+      for (let dz = -1; dz <= 1 && open; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        if (g[z + dz][x + dx] !== '.') { open = false; break; }
+      }
+      if (!open) continue;
+      g[z][x] = '#';
+      placed++; pillars_left--;
+    }
+  }
+
+  const walkable = (x, z) => g[z][x] !== '#';
+
+  // ---------------- lava pools: quadrant-aligned patches in the wider rooms
+  let lava_left = spec.lava;
+  if (lava_left > 0) {
+    const order = shuffle(rooms.map((_, i) => i).filter((i) => i !== si && i !== ei));
+    for (let pass = 0; pass < 4 && lava_left > 0; pass++) {
+      for (const i of order) {
+        if (lava_left <= 0) break;
+        const r = rooms[i];
+        const quads = [
+          [r.x + 1, r.z + 1, r.cx - 1, r.cz - 1],
+          [r.cx + 1, r.z + 1, r.x + r.w - 2, r.cz - 1],
+          [r.x + 1, r.cz + 1, r.cx - 1, r.z + r.h - 2],
+          [r.cx + 1, r.cz + 1, r.x + r.w - 2, r.z + r.h - 2],
+        ].filter((q) => q[2] >= q[0] && q[3] >= q[1]);
+        if (!quads.length) continue;
+        shuffle(quads);
+        for (const q of quads) {
+          if (lava_left <= 0) break;
+          const qw = q[2] - q[0] + 1, qh = q[3] - q[1] + 1;
+          const pw = Math.min(qw, 1 + ri(Math.min(qw, 3)));
+          const ph = Math.min(qh, 1 + ri(Math.min(qh, 3)));
+          if (pw * ph > lava_left + 2) continue;
+          const x0 = q[0] + ri(qw - pw + 1), z0 = q[1] + ri(qh - ph + 1);
+          // only start a pool on clean floor; skip if the patch would clip a pillar/reserved cell
+          let clean = true;
+          for (let z = z0; z < z0 + ph && clean; z++) for (let x = x0; x < x0 + pw; x++) if (g[z][x] !== '.') { clean = false; break; }
+          if (!clean) continue;
+          for (let z = z0; z < z0 + ph; z++) for (let x = x0; x < x0 + pw; x++) { g[z][x] = '~'; lava_left--; }
+          break; // one pool per room per pass
+        }
+      }
+    }
+  }
+
+  // ---------------- placement helpers
+  const cd = (c) => Math.hypot(c.x - P.x, c.z - P.z);
+  const free = (x, z) => g[z][x] === '.' && !reserved.has(key(x, z));
+  function cells(pred) {
+    const out = [];
+    for (let z = 1; z < H - 1; z++) for (let x = 1; x < W - 1; x++) {
+      if (!free(x, z)) continue;
+      if (pred && !pred(x, z)) continue;
+      out.push({ x, z });
+    }
+    return out;
+  }
+  function place(ch, pred, fallback_ok = true) {
+    let list = cells(pred);
+    if (!list.length && fallback_ok) list = cells(null);
+    if (!list.length) return null;
+    const c = pick(list);
+    g[c.z][c.x] = ch;
+    reserved.add(key(c.x, c.z));
+    return c;
+  }
+  const near_reserved = (x, z, r = 1) => {
+    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+      if (reserved.has(key(x + dx, z + dz))) return true;
+    }
+    return false;
+  };
+  const near_char = (x, z, ch) => {
+    for (const [dx, dz] of WALKABLE_4) if (g[z + dz][x + dx] === ch) return true;
+    return false;
+  };
+  const any_room = (x, z) => !!room_at(x, z);
+  const room_inner = (x, z) => {
+    for (const r of rooms) if (interior(r, x, z)) return true;
+    return false;
+  };
+
+  // ---------------- weapons: guaranteed, at least 12 cells out, inside rooms
+  for (const wch of spec.weapons) {
+    const c = place(wch, (x, z) => cd({ x, z }) >= 12 && room_inner(x, z) && !near_reserved(x, z, 1))
+      || place(wch, (x, z) => cd({ x, z }) >= 8 && any_room(x, z));
+    if (!c) throw gen_fail('weapon placement');
+  }
+
+  // ---------------- pickups: spread around the map
+  for (const [ch, n] of Object.entries(spec.pick)) {
+    for (let k = 0; k < n; k++) {
+      const minD = ch === '+' || ch === 'm' ? 8 : 6;
+      place(ch, (x, z) => cd({ x, z }) >= minD && any_room(x, z) && !near_reserved(x, z, 1));
+    }
+  }
+
+  // ---------------- vents: spread across distinct rooms, away from the spawn and the lockdown core
+  {
+    const vrooms = shuffle(rooms.map((_, i) => i).filter((i) => i !== si && i !== zi));
+    let placed_v = 0;
+    for (let k = 0; k < vrooms.length && placed_v < spec.vents; k++) {
+      const r = rooms[vrooms[k]];
+      const opts = cells((x, z) => room_at(x, z) === r && interior(r, x, z) && cd({ x, z }) >= 10 && !near_reserved(x, z, 1));
+      if (!opts.length) continue;
+      const c = pick(opts);
+      g[c.z][c.x] = 'H'; reserved.add(key(c.x, c.z));
+      placed_v++;
+    }
+    // top up in any open room if distinct-room placement ran out
+    while (placed_v < spec.vents) {
+      const c = place('H', (x, z) => cd({ x, z }) >= 10 && room_inner(x, z) && !near_reserved(x, z, 1) && !near_char(x, z, 'Z'));
+      if (!c) throw gen_fail('vent placement');
+      placed_v++;
+    }
+  }
+
+  // ---------------- barrels: mid range, never on top of anything
+  for (let k = 0; k < spec.barrels; k++) {
+    place('o', (x, z) => cd({ x, z }) >= 7 && !near_reserved(x, z, 1) && (any_room(x, z) || rnd() < 0.25));
+  }
+
+  // ---------------- hostiles: one boss per room, the rest round-robin across rooms so the rush comes from every angle
+  const bossRooms = [];
+  const hostile_rooms = shuffle(rooms.map((_, i) => i).filter((i) => i !== si));
+  const room_cells = (ri, pred) => cells((x, z) => room_at(x, z) === rooms[ri] && pred(x, z));
+  const roster = [];
+  for (const [t, n] of Object.entries(spec.enemies)) for (let k = 0; k < n; k++) roster.push(t);
+  shuffle(roster);
+  // tyrants first so each gets its own hall
+  roster.sort((a, b) => (a === 't' ? -1 : 0) - (b === 't' ? -1 : 0));
+  const usedBossRooms = new Set();
+  let nonT = 0;
+  for (const t of roster) {
+    let c = null;
+    if (t === 't') {
+      // tyrant: open fighting square, far from spawn, distinct room per boss, never the lockdown core
+      const cand = hostile_rooms.filter((i) => !usedBossRooms.has(i) && i !== zi);
+      for (let a = 0; a < cand.length && !c; a++) {
+        const ri = cand[(a + bossRooms.length) % cand.length];
+        const opts = room_cells(ri, (x, z) => cd({ x, z }) >= 12 && interior(rooms[ri], x, z) && !near_reserved(x, z, 2)
+          && WALKABLE_4.every(([dx, dz]) => g[z + dz][x + dx] === '.'));
+        if (opts.length) {
+          c = pick(opts); usedBossRooms.add(ri);
+          g[c.z][c.x] = 't'; reserved.add(key(c.x, c.z));
+          const r = rooms[ri];
+          bossRooms.push({ x: r.x, z: r.z, w: r.w, h: r.h });
+        }
+      }
+      // relaxed pass: any open square in an unused room
+      for (let a = 0; a < cand.length && !c; a++) {
+        const ri = cand[a];
+        const opts = room_cells(ri, (x, z) => cd({ x, z }) >= 9 && !near_reserved(x, z, 1)
+          && WALKABLE_4.every(([dx, dz]) => g[z + dz][x + dx] === '.'));
+        if (opts.length) {
+          c = pick(opts); usedBossRooms.add(ri);
+          g[c.z][c.x] = 't'; reserved.add(key(c.x, c.z));
+          const r = rooms[ri];
+          bossRooms.push({ x: r.x, z: r.z, w: r.w, h: r.h });
+        }
+      }
+    } else if (t === 'w') {
+      const order = hostile_rooms.slice();
+      for (let a = 0; a < order.length && !c; a++) {
+        const ri = order[(nonT + a) % order.length];
+        const opts = room_cells(ri, (x, z) => cd({ x, z }) >= 9 && interior(rooms[ri], x, z) && !near_reserved(x, z, 1));
+        if (opts.length) { c = pick(opts); g[c.z][c.x] = 'w'; reserved.add(key(c.x, c.z)); }
+      }
+    } else {
+      // spread: walk rooms from a rotating cursor so consecutive spawns land in different halls
+      const minD = t === 'h' ? 9 : 11;
+      for (let a = 0; a < hostile_rooms.length && !c; a++) {
+        const ri = hostile_rooms[(nonT + a) % hostile_rooms.length];
+        const opts = room_cells(ri, (x, z) => cd({ x, z }) >= minD && !near_reserved(x, z, 1));
+        if (opts.length) { c = pick(opts); g[c.z][c.x] = t; reserved.add(key(c.x, c.z)); }
+      }
+    }
+    if (!c) {
+      c = place(t, (x, z) => cd({ x, z }) >= 8 && any_room(x, z) && !near_reserved(x, z, 1));
+      if (c && t === 't' && bossRooms.length === 0) {
+        const r = room_at(c.x, c.z);
+        bossRooms.push(r ? { x: r.x, z: r.z, w: r.w, h: r.h } : null);
+      }
+    }
+    if (!c) throw gen_fail('enemy placement ' + t);
+    if (t !== 't') nonT++;
+  }
+
+  // every tyrant must own a room rect so its hall can trigger on entry (fallback placements included)
+  {
+    const have = (x, z) => bossRooms.some((r) => x >= r.x && x < r.x + r.w && z >= r.z && z < r.z + r.h);
+    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+      if (g[z][x] !== 't' || have(x, z)) continue;
+      // grow the nearest room around the tyrant: use the room that contains it, else a 3x3 box clipped to open cells
+      const r = room_at(x, z);
+      if (r) bossRooms.push({ x: r.x, z: r.z, w: r.w, h: r.h });
+      else {
+        let x0 = x, x1 = x, z0 = z, z1 = z;
+        const open = (cx, cz) => cx > 0 && cz > 0 && cx < W - 1 && cz < H - 1 && g[cz][cx] !== '#' && g[cz][cx] !== 'B';
+        while (x1 - x0 < 5 && open(x1 + 1, z)) x1++;
+        while (x - x0 < 5 && open(x0 - 1, z)) x0--;
+        while (z1 - z0 < 5 && open(x, z1 + 1)) z1++;
+        while (z - z0 < 5 && open(x, z0 - 1)) z0--;
+        bossRooms.push({ x: x0, z: z0, w: x1 - x0 + 1, h: z1 - z0 + 1 });
+      }
+    }
+  }
+
+  // ---------------- sanity: one connected walkable region from P
+  for (const ch of ['P', 'X', 'Z']) if (!g.some((r) => r.includes(ch))) throw gen_fail('missing ' + ch);
+  const chk = flood_reach(g, [P.x, P.z]);
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+    if (g[z][x] !== '#' && !chk.seen[key(x, z)]) throw gen_fail('unreachable cell at ' + x + ',' + z);
+  }
+
+  // ---------------- accent walls (after the connectivity check so they never read as floor)
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+    if (g[z][x] === '#' && rnd() < spec.matB) g[z][x] = 'B';
+  }
+  return { rows: g.map((r) => r.join('')), bossRooms: bossRooms.filter(Boolean) };
+}
+
+// Public entry: retries a few seeds if a layout fails sanity (rare).
+export function generate_level(index, base, seed) {
+  let seed2 = (seed >>> 0) || 1;
+  let gen = null;
+  let lastErr = null;
+  for (let attempt = 0; attempt < 24 && !gen; attempt++) {
+    try {
+      gen = try_generate(index, seed2);
+    } catch (e) {
+      if (!e.gen) throw e;
+      lastErr = e;
+      seed2 = hash_str(String(seed2) + ':' + attempt);
+    }
+  }
+  if (!gen) throw lastErr || new Error('gen: failed');
+  const out = { ...base, rows: gen.rows, boss_rooms: gen.bossRooms, seed: seed >>> 0, gen_seed: seed2 };
+  return out;
+}
+
+
+
+
+
