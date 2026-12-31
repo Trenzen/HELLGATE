@@ -59,7 +59,7 @@ npm run dev        # → http://localhost:5173
 Pick a mode (**CAMPAIGN**, **ENDLESS**, **DAILY**) and a difficulty, click **ENTER THE HELLGATE** — or just press <kbd>Enter</kbd>. The browser captures your mouse. Hold left button to shoot, keep moving, and feed the gate its tithe.
 
 - **Install it** — the page ships a web manifest and a service worker, so Chrome/Edge/Brave offer *Install HELLGATE* and it runs fully offline after first load.
-- **Always up to date** — every build carries its own version, so a new release loads on your next visit. No need to clear cookies or cache; your scores and settings stay.
+- **Always up to date** — every build carries its own version, so a new release loads on your next visit, even within the 10 minutes GitHub lets browsers reuse the old page. No need to clear cookies or cache; your scores and settings stay.
 - **Share a run** — `?seed=anything` pins an Endless run to a reproducible seed; `?daily=YYYYMMDD` opens that day's Daily Descent.
 - **Gamepad** — plug in a controller and it just works (see Controls).
 

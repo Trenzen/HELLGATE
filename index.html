@@ -9,7 +9,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
-<link rel="stylesheet" href="./styles.css?v=b1330606d5">
+<link rel="stylesheet" href="./styles.css?v=4a40f4fa79">
 </head>
 <body>
 <div id="app">
@@ -238,8 +238,22 @@
     </div>
   </div>
 </div>
-<script src="./dist/game.js?v=b1330606d5"></script>
+<script src="./dist/game.js?v=4a40f4fa79"></script>
 <script>
+// GitHub Pages lets browsers reuse this page for 10 minutes. Ask the server for the current one, and if it carries
+// another version stamp, reload once. Only from the title screen, so a run is never interrupted.
+(async () => {
+  try {
+    const stamp = (t) => (t.match(/game\.js\?v=([0-9a-z]+)/) || [])[1];
+    const mine = stamp(document.querySelector('script[src*="game.js"]').src);
+    const res = await fetch(location.href.split('#')[0], { cache: 'reload' });
+    const latest = res.ok && stamp(await res.text());
+    if (!latest || latest === mine || sessionStorage.getItem('hellgate_update') === latest) return;
+    if (window.__game && window.__game.G.state !== 'title') return;
+    sessionStorage.setItem('hellgate_update', latest); // never loop
+    location.reload();
+  } catch (e) { /* offline: play what we have */ }
+})();
 // Offline cache for the deployed game only. On localhost it can hand you yesterday's build after an edit,
 // so it is off there (and removed if an older version installed it). Add ?sw to test it locally.
 if ('serviceWorker' in navigator) {
