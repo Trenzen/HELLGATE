@@ -291,6 +291,7 @@ const AMBIENT_THEMES = {
 
 export class VFX {
   constructor(scene) {
+    this.floor = () => 0; // the game points this at the current sector's ground height
     const dot = make_dot();
     const smoke = make_smoke();
     this.add = new ParticlePool(700, dot, THREE.AdditiveBlending, 9);
@@ -362,7 +363,7 @@ export class VFX {
   ring(x, z, r0, r1, dur, color, o = {}) {
     const r = this.rings[this.ringNext++ % this.rings.length];
     r.active = true; r.t = 0; r.dur = dur; r.r0 = r0; r.r1 = r1; r.delay = o.delay || 0; r.color = color;
-    r.y = o.y === undefined ? 0.08 : o.y;
+    r.y = o.y === undefined ? 0.08 + this.floor(x, z) : o.y;
     r.m.position.set(x, r.y, z);
     r.m.visible = false;
     r.mat.color.setHex(color); r.mat.opacity = 0;
@@ -482,7 +483,8 @@ export class VFX {
     this.flash(x, y, z, 1.5 * s, o.hex ?? 0xffc060, 0.05);
     this.burst(x, y, z, Math.round(5 * s), { speed: 12 * s, life: 0.14, gravity: 2, drag: 3.2, cols: [color, [1, 0.95, 0.8], [color[0] * 0.6, color[1] * 0.4, color[2] * 0.2]], size: 0.12, size1: 0.02, dir: { x: dx, y: dy, z: dz }, dirSpread: 0.28, up: 0.4 });
     this.streak(x, y, z, dx, dy, dz, color, { len: 1.1 * s, life: 0.06, n: 2, speed: 34, spread: 0.35 });
-    this.puff(x + dx * 0.3, y + dy * 0.3, z + dz * 0.3, 1, { speed: 1.3, life: 0.5, size: 0.3, size1: 1.4, up: 0.5, cols: [[0.5, 0.48, 0.46], [0.36, 0.34, 0.33]], alpha: 0.3 });
+    // a wisp, not a cloud: held fire must never fog the crosshair
+    if (Math.random() < 0.35 * s) this.puff(x + dx * 0.3, y + dy * 0.3, z + dz * 0.3, 1, { speed: 0.9, life: 0.3, size: 0.12, size1: 0.5, up: 1.1, cols: [[0.5, 0.48, 0.46], [0.36, 0.34, 0.33]], alpha: 0.16 });
   }
 
   // ---- dash trail: ground shock ring + horizontal streaks + dust
@@ -502,7 +504,7 @@ export class VFX {
     d.mat.opacity = opacity;
     d.mat.needsUpdate = true;
     d.active = true; d.t = 0; d.dur = 1;
-    d.m.position.set(x, y, z);
+    d.m.position.set(x, y + this.floor(x, z), z);
     d.m.rotation.z = Math.random() * TAU;
     d.m.scale.set(size, size, 1);
     d.m.visible = true;

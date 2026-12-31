@@ -294,8 +294,56 @@ function art_nova() {
   return { canvas: c, muzzle: [120, 20], flash: 'nova' };
 }
 
+// ------------------------------------------------------------------ RAILGUN: one long square barrel, green coil light
+function art_railgun() {
+  const c = make_canvas(240, 150), g = c.getContext('2d');
+  poly(g, [[86, 150], [156, 150], [146, 88], [96, 88]], '#11161a');
+  poly(g, [[90, 150], [150, 150], [142, 90], [100, 90]], grad(g, 90, 0, 150, 0, [[0, '#26302c'], [0.3, '#56685f'], [0.6, '#35423c'], [1, '#171d1a']]), OL, 2);
+  r(g, 104, 104, 34, 2, '#0c100e'); r(g, 104, 126, 38, 2, '#0c100e');
+  // charge window
+  r(g, 110, 110, 20, 12, OL); r(g, 112, 112, 16, 8, '#0c3a1e'); for (let i = 0; i < 4; i++) r(g, 113 + i * 4, 113, 2, 6, i < 3 ? '#8dffa8' : '#2b7a45');
+  // side rails around an open slot
+  for (const [x0, x1] of [[104, 114], [126, 136]]) {
+    poly(g, [[x0, 92], [x1, 92], [x1 - 1, 12], [x0 + 1, 12]], grad(g, x0, 0, x1, 0, [[0, '#202a26'], [0.4, '#8fa69b'], [0.7, '#4c5d54'], [1, '#161c19']]), OL, 2);
+    r(g, x0 + 3, 18, 2, 68, 'rgba(225,255,235,0.4)');
+  }
+  poly(g, [[114, 92], [126, 92], [126, 12], [114, 12]], '#06110a', OL, 1.5);
+  r(g, 118, 14, 4, 76, 'rgba(110,255,150,0.45)'); r(g, 119, 14, 2, 76, '#d8ffe2');
+  // coils
+  for (let i = 0; i < 6; i++) {
+    const y = 22 + i * 11;
+    poly(g, [[100, y], [140, y], [140, y + 5], [100, y + 5]], '#2a3530', OL, 1.5);
+    r(g, 102, y + 1, 36, 1, '#a8c2b5'); r(g, 116, y + 1, 8, 3, '#8dffa8');
+  }
+  // muzzle shroud and scope
+  poly(g, [[101, 18], [139, 18], [136, 6], [104, 6]], '#1a211e', OL, 2); r(g, 106, 8, 28, 2, '#9fb8ab'); r(g, 116, 10, 8, 6, '#06110a');
+  poly(g, [[142, 100], [156, 100], [154, 64], [144, 64]], '#20282a', OL, 2); ell(g, 149, 64, 6, 4, '#0a0d0c'); ell(g, 149, 64, 4, 2.4, '#7dffa0');
+  glove(g, 84, 118, 1, 1.0); glove(g, 172, 138, -1, 0.9);
+  return { canvas: c, muzzle: [120, 8], flash: 'rail' };
+}
+
+// ------------------------------------------------------------------ HELLBOUNCER: stubby drum launcher
+function art_bouncer() {
+  const c = make_canvas(240, 150), g = c.getContext('2d');
+  poly(g, [[84, 150], [156, 150], [148, 100], [92, 100]], grad(g, 84, 0, 156, 0, [[0, '#3a2016'], [0.3, '#7a4327'], [0.65, '#4e2a19'], [1, '#22120b']]), OL, 2);
+  r(g, 98, 138, 44, 3, '#1a0d08'); r(g, 98, 136, 44, 1, '#b57145');
+  // drum with grenades showing
+  ell(g, 120, 104, 40, 22, OL); ell(g, 120, 102, 38, 20, '#33291f'); ell(g, 120, 99, 34, 16, '#4b3c2c');
+  for (let i = 0; i < 5; i++) { const x = 96 + i * 12, y = 100 + Math.abs(i - 2) * -2 + 4; ell(g, x, y, 5.5, 6, OL); ell(g, x, y, 4.2, 4.8, '#c8401e'); ell(g, x - 1, y - 2, 1.6, 1.6, '#ffc36a'); }
+  // short wide barrel
+  poly(g, [[96, 88], [144, 88], [140, 44], [100, 44]], grad(g, 96, 0, 144, 0, [[0, '#262b30'], [0.3, '#6d7a86'], [0.6, '#444e58'], [1, '#1a1e22']]), OL, 2);
+  for (const y of [54, 70]) { r(g, 98, y, 44, 4, '#1a1e22'); r(g, 100, y, 40, 1, '#b1c0cc'); }
+  ell(g, 120, 44, 23, 12, OL); ell(g, 120, 44, 21, 10.5, '#5a6772'); ell(g, 120, 45, 17, 8, '#050607'); ell(g, 120, 47, 9, 4, '#7a2412');
+  // flip-up leaf sight
+  poly(g, [[115, 34], [125, 34], [124, 18], [116, 18]], '#20262b', OL, 2); r(g, 118, 21, 4, 8, '#ff9a3a');
+  glove(g, 76, 124, 1, 1.0); glove(g, 174, 140, -1, 0.92);
+  return { canvas: c, muzzle: [120, 42], flash: 'thump' };
+}
+
 export function build_weapon_art() {
   return {
+    railgun: art_railgun(),
+    bouncer: art_bouncer(),
     ripper: art_ripper(),
     scattergun: art_scattergun(),
     vulcan: art_vulcan(),
@@ -311,4 +359,5 @@ export const FLASH_COLORS = {
   minigun: ['#fff4c2', '#ffd24a', '#ff8a1e'],
   thump: ['#fff6da', '#ffc04a', '#ff6a1c'],
   nova: ['#ffffff', '#9ef2ff', '#3b9cff'],
+  rail: ['#ffffff', '#b8ffc8', '#3bff7a'],
 };

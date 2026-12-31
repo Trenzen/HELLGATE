@@ -9,7 +9,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
-<link rel="stylesheet" href="./styles.css">
+<link rel="stylesheet" href="./styles.css?v=b1330606d5">
 </head>
 <body>
 <div id="app">
@@ -20,16 +20,18 @@
   <div id="lavaflash"></div>
   <div id="oc-edge"></div>
   <div id="lowhp"></div>
+  <div id="screenflash"></div>
 
   <div id="hud" class="hidden">
     <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><b></b></div>
+    <div class="hurtdir"></div><div class="hurtdir"></div><div class="hurtdir"></div>
     <div id="popups"></div>
     <div id="chain" class="hidden">
       <div id="chain-count">×0</div>
       <div id="chain-tier">×1.00</div>
       <div id="chain-bar"><div id="chain-fill"></div></div>
     </div>
-    <div id="rip-hint" class="hidden"><kbd>F</kbd> RIP</div>
+    <div id="rip-hint" class="hidden"><kbd data-key="rip">F</kbd> RIP</div>
     <div id="overcharge" class="hidden"><span id="oc-label">OVERCHARGE</span> <span id="oc-t">0.0s</span></div>
     <div id="topbar">
       <div id="levelinfo"><div id="lvl-code">SECTOR 01</div><div id="lvl-name">BLOODWORKS</div></div>
@@ -58,11 +60,11 @@
       </div>
       <div class="sb-cell sb-mid">
         <div class="wrow">
-          <div class="wrow-label">PRIMARY <span class="keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span> <span class="fire">LMB</span></div>
+          <div class="wrow-label">PRIMARY <span class="keys"><kbd data-key="w1">1</kbd><kbd data-key="w2">2</kbd><kbd data-key="w3">3</kbd><kbd data-key="w4">4</kbd></span> <span class="fire" data-key="fire">LMB</span></div>
           <div class="wslots" id="primary-slots"></div>
         </div>
         <div class="wrow">
-          <div class="wrow-label">SECONDARY <span class="keys"><kbd>Q</kbd></span> <span class="fire">RMB</span></div>
+          <div class="wrow-label">SECONDARY <span class="keys"><kbd data-key="cycle">Q</kbd></span> <span class="fire" data-key="altfire">RMB</span></div>
           <div class="wslots" id="secondary-slots"></div>
         </div>
       </div>
@@ -117,16 +119,16 @@
       </div>
       <div id="menu-controls" class="panel hidden">
         <div class="controls-grid">
-          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div>Move</div>
+          <div><kbd data-key="fwd">W</kbd><kbd data-key="left">A</kbd><kbd data-key="back">S</kbd><kbd data-key="right">D</kbd></div><div>Move</div>
           <div><kbd>MOUSE</kbd></div><div>Look around</div>
-          <div><kbd>LMB</kbd> hold</div><div>Fire PRIMARY weapon</div>
-          <div><kbd>RMB</kbd></div><div>Fire SECONDARY weapon</div>
-          <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></div><div>Pick primary — Ripper / Scattergun / Vulcan</div>
-          <div><kbd>Q</kbd> or wheel</div><div>Cycle secondary — Thumper / Nova Lance</div>
-          <div><kbd>F</kbd> or middle mouse</div><div>RIP — execute a wounded demon, heal, refill a dash, reset the cooldown</div>
-          <div><kbd>SHIFT</kbd></div><div>Demon-dash — two charges, dodges fire while dashing</div>
-          <div><kbd>SPACE</kbd></div><div>Jump</div>
-          <div><kbd>M</kbd></div><div>Mute / unmute</div>
+          <div><kbd data-key="fire">LMB</kbd> hold</div><div>Fire PRIMARY weapon</div>
+          <div><kbd data-key="altfire">RMB</kbd></div><div>Fire SECONDARY weapon</div>
+          <div><kbd data-key="w1">1</kbd><kbd data-key="w2">2</kbd><kbd data-key="w3">3</kbd></div><div>Pick primary — Ripper / Scattergun / Vulcan</div>
+          <div><kbd data-key="cycle">Q</kbd> or wheel</div><div>Cycle secondary — Thumper / Nova Lance / Hellbouncer</div>
+          <div><kbd data-key="rip">F</kbd></div><div>RIP — execute a wounded demon, heal, refill a dash, reset the cooldown</div>
+          <div><kbd data-key="dash">SHIFT</kbd></div><div>Demon-dash — two charges, dodges fire while dashing</div>
+          <div><kbd data-key="jump">SPACE</kbd></div><div>Jump</div>
+          <div><kbd data-key="mute">M</kbd></div><div>Mute / unmute</div>
           <div><kbd>ESC</kbd></div><div>Pause</div>
           <div><kbd>GAMEPAD</kbd></div><div>L-stick move · R-stick look · RT primary · LT secondary · A dash · X RIP · Y jump · LB/RB swap · START pause</div>
         </div>
@@ -134,10 +136,15 @@
           <label>Mouse sensitivity <input type="range" id="set-sens" min="0.3" max="2.5" step="0.05" value="1"> <output id="out-sens">1.00</output></label>
           <label>Music volume <input type="range" id="set-music" min="0" max="1" step="0.05" value="0.6"> <output id="out-music">60%</output></label>
           <label>SFX volume <input type="range" id="set-sfx" min="0" max="1" step="0.05" value="0.9"> <output id="out-sfx">90%</output></label>
+          <label>Screen shake <input type="range" id="set-shake" min="0" max="1.5" step="0.05" value="1"> <output id="out-shake"></output></label>
+          <label>Field of view <input type="range" id="set-fov" min="65" max="110" step="1" value="76"> <output id="out-fov"></output></label>
           <label>Gamepad look sensitivity <input type="range" id="set-pad-sens" min="0.4" max="2.5" step="0.05" value="1"> <output id="out-pad-sens">1.00</output></label>
           <label>Gamepad deadzone <input type="range" id="set-dead" min="0.05" max="0.35" step="0.01" value="0.18"> <output id="out-dead">0.18</output></label>
           <label>Invert Y (mouse + pad) <input type="checkbox" id="set-invert"></label>
         </div>
+        <div class="bind-head"><span>KEY BINDINGS</span><button class="mini-btn btn-bind-reset">RESET</button></div>
+        <div class="bind-list"></div>
+        <p class="tip">Click a key, then press any key or mouse button. ESC cancels.</p>
         <p class="tip">TIP: Every kill pays tithe. Fill the tithe bar to open the exit gate — then decide whether to leave or stay and chain for a higher rank. Stall and HELL PRESSURE overflows into a SURGE. Shoot barrels, RIP wounded demons, and never stop moving.</p>
       </div>
       <div class="menu-foot">Everything here is original and generated in code — textures, demon sprites, weapon art, sound and soundtrack. Best in Chrome / Edge / Firefox with a mouse.</div>
@@ -160,10 +167,15 @@
           <label>Mouse sensitivity <input type="range" id="set-sens-2" min="0.3" max="2.5" step="0.05" value="1"> <output id="out-sens-2">1.00</output></label>
           <label>Music volume <input type="range" id="set-music-2" min="0" max="1" step="0.05" value="0.6"> <output id="out-music-2">60%</output></label>
           <label>SFX volume <input type="range" id="set-sfx-2" min="0" max="1" step="0.05" value="0.9"> <output id="out-sfx-2">90%</output></label>
+          <label>Screen shake <input type="range" id="set-shake-2" min="0" max="1.5" step="0.05" value="1"> <output id="out-shake-2"></output></label>
+          <label>Field of view <input type="range" id="set-fov-2" min="65" max="110" step="1" value="76"> <output id="out-fov-2"></output></label>
         </div>
+        <div class="bind-head"><span>KEY BINDINGS</span><button class="mini-btn btn-bind-reset">RESET</button></div>
+        <div class="bind-list"></div>
+        <p class="tip">Click a key, then press any key or mouse button. ESC cancels.</p>
       </div>
       <div class="modal-controls">
-        <span><kbd>WASD</kbd> move</span><span><kbd>LMB</kbd> primary</span><span><kbd>RMB</kbd> secondary</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> primary</span><span><kbd>Q</kbd> secondary</span><span><kbd>F</kbd> rip</span><span><kbd>SHIFT</kbd> dash</span><span><kbd>SPACE</kbd> jump</span>
+        <span><kbd data-key="fwd">W</kbd><kbd data-key="left">A</kbd><kbd data-key="back">S</kbd><kbd data-key="right">D</kbd> move</span><span><kbd data-key="fire">LMB</kbd> primary</span><span><kbd data-key="altfire">RMB</kbd> secondary</span><span><kbd data-key="w1">1</kbd><kbd data-key="w2">2</kbd><kbd data-key="w3">3</kbd> primary</span><span><kbd data-key="cycle">Q</kbd> secondary</span><span><kbd data-key="rip">F</kbd> rip</span><span><kbd data-key="dash">SHIFT</kbd> dash</span><span><kbd data-key="jump">SPACE</kbd> jump</span>
       </div>
     </div>
   </div>
@@ -226,10 +238,17 @@
     </div>
   </div>
 </div>
-<script src="./dist/game.js"></script>
+<script src="./dist/game.js?v=b1330606d5"></script>
 <script>
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
+// Offline cache for the deployed game only. On localhost it can hand you yesterday's build after an edit,
+// so it is off there (and removed if an older version installed it). Add ?sw to test it locally.
+if ('serviceWorker' in navigator) {
+  const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  if (!local || new URLSearchParams(location.search).has('sw')) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
+  } else {
+    navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
+  }
 }
 </script>
 </body>

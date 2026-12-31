@@ -495,6 +495,72 @@ function tyrant_corpse() {
   return c;
 }
 
+function warden_frame(mode) {
+  const c = make_canvas(104, 120), g = c.getContext('2d');
+  const attack = mode === 'attack', sw = mode === 'walkB' ? 4 : -4;
+  const B = '#d9cba6', L = '#f4ebcf', D = '#9a8a66', DD = '#4a3f2e', IN = '#16141a', F1 = '#2f7fd0', F2 = '#7fe0ff', F3 = '#eaffff';
+  // legs: long bones, knee caps, clawed feet
+  for (const s of [-1, 1]) {
+    const o = s < 0 ? sw : -sw, hx = 52 + s * 11, kx = 52 + s * 18 + o * 0.4, fx = 52 + s * 19 + o;
+    limb(g, hx, 78, kx, 95, 9, D, OUT, 2.4); limb(g, kx, 96, fx, 111, 7, B, OUT, 2.4);
+    oell(g, kx, 95, 6, 5, L);
+    r(g, fx - 11, 110, 22, 9, OUT); r(g, fx - 10, 111, 20, 6, D);
+    for (const t of [-8, -1, 6]) poly(g, [[fx + t - 2, 112], [fx + t + 1, 119], [fx + t + 4, 112]], L);
+  }
+  // tattered shroud
+  poly(g, [[30, 72], [74, 72], [80, 98], [70, 92], [62, 102], [52, 93], [42, 102], [34, 92], [24, 98]], OUT);
+  poly(g, [[33, 73], [71, 73], [76, 93], [69, 88], [61, 97], [52, 89], [43, 97], [35, 88], [28, 93]], '#2c2440');
+  poly(g, [[46, 73], [58, 73], [60, 92], [52, 87], [45, 92]], '#43366a');
+  // chest cavity with a fire burning behind the ribs
+  oell(g, 52, 56, 25, 23, IN, OUT, 2.6);
+  glow_ball(g, 52, 57, attack ? 20 : 16, [F1, '#4bb0f0', F2, F3]);
+  for (let i = 0; i < 4; i++) {
+    const y = 42 + i * 8, w = 23 - Math.abs(i - 1) * 2.5;
+    curve(g, [[52 - w, y + 3], [52 - w * 0.55, y - 1], [52, y + 3], [52 + w * 0.55, y - 1], [52 + w, y + 3]], 3.6, i % 2 ? B : L, OUT);
+  }
+  r(g, 49, 38, 6, 38, OUT); r(g, 50, 38, 4, 37, B); for (let y = 40; y < 74; y += 5) r(g, 50, y, 4, 1, DD);
+  // tombstone pauldrons
+  for (const s of [-1, 1]) {
+    const x = 52 + s * 31;
+    poly(g, [[x - 14, 50], [x - 13, 28], [x - 6, 21], [x + 6, 21], [x + 13, 28], [x + 14, 50]], OUT);
+    poly(g, [[x - 12, 48], [x - 11, 29], [x - 5, 23], [x + 5, 23], [x + 11, 29], [x + 12, 48]], '#565a66');
+    poly(g, [[x - 11, 29], [x - 5, 23], [x + 5, 23], [x + 7, 26], [x - 6, 27]], '#8d93a3');
+    r(g, x - 1, 29, 3, 13, F2); r(g, x - 5, 33, 11, 3, F2);
+  }
+  // arms ending in maul fists; both go overhead to strike
+  for (const s of [-1, 1]) {
+    const x = 52 + s * 34, a = s * sw * 0.7;
+    const [ex, ey, hx, hy] = attack ? [52 + s * 42, 30, 52 + s * 22, 13] : [52 + s * 40, 62 + a, 52 + s * 37, 80 + a];
+    limb(g, x, 46, ex, ey, 7, D, OUT, 2.4); limb(g, ex, ey, hx, hy, 7, B, OUT, 2.4);
+    r(g, hx - 12, hy - 9, 24, 19, OUT); r(g, hx - 10, hy - 7, 20, 15, '#6a6e7c'); r(g, hx - 10, hy - 7, 20, 3, '#a4aabc'); r(g, hx - 10, hy + 5, 20, 3, '#3a3d48');
+    for (const t of [-7, 0, 7]) r(g, hx + t - 1, hy - 2, 3, 3, attack ? F3 : F2);
+  }
+  // ram skull
+  const hy = attack ? 34 : 28;
+  for (const s of [-1, 1]) curve(g, [[52 + s * 9, hy - 7], [52 + s * 22, hy - 16], [52 + s * 29, hy - 5], [52 + s * 23, hy + 6], [52 + s * 17, hy + 2]], 5.5, B, OUT);
+  poly(g, [[39, hy - 10], [65, hy - 10], [66, hy + 2], [59, hy + 17], [45, hy + 17], [38, hy + 2]], OUT);
+  poly(g, [[41, hy - 8], [63, hy - 8], [64, hy + 1], [57, hy + 15], [47, hy + 15], [40, hy + 1]], L);
+  poly(g, [[56, hy - 8], [63, hy - 8], [64, hy + 1], [57, hy + 15], [54, hy + 15]], D);
+  poly(g, [[42, hy - 2], [50, hy + 1], [49, hy + 5], [43, hy + 4]], IN); poly(g, [[62, hy - 2], [54, hy + 1], [55, hy + 5], [61, hy + 4]], IN);
+  r(g, 45, hy + 1, 3, 2, attack ? F3 : F2); r(g, 56, hy + 1, 3, 2, attack ? F3 : F2);
+  poly(g, [[50, hy + 11], [52, hy + 6], [54, hy + 11]], IN);
+  for (const x of [47, 50, 53, 56]) r(g, x, hy + 13, 1, 4, DD);
+  return c;
+}
+
+function warden_corpse() {
+  const c = make_canvas(110, 56), g = c.getContext('2d');
+  ell(g, 55, 46, 50, 8, 'rgba(30,60,110,0.7)');
+  oell(g, 50, 38, 30, 11, '#2c2440');
+  for (let i = 0; i < 6; i++) curve(g, [[26 + i * 9, 46], [30 + i * 9, 26], [36 + i * 9, 44]], 3, i % 2 ? '#d9cba6' : '#f4ebcf', OUT);
+  poly(g, [[78, 28], [96, 30], [100, 42], [86, 48], [76, 40]], OUT); poly(g, [[80, 30], [95, 32], [98, 41], [86, 46], [78, 39]], '#f4ebcf');
+  r(g, 84, 35, 4, 3, '#16141a'); r(g, 91, 36, 4, 3, '#16141a');
+  curve(g, [[80, 30], [72, 20], [64, 26]], 4.5, '#d9cba6', OUT);
+  r(g, 6, 34, 20, 15, OUT); r(g, 8, 36, 16, 11, '#6a6e7c'); r(g, 8, 36, 16, 3, '#a4aabc');
+  glow_ball(g, 50, 42, 5, ['#2f7fd0', '#7fe0ff', '#eaffff']);
+  return c;
+}
+
 // ============================================================ pickup icons
 function icon_medkit(big) {
   const c = make_canvas(32, 32), g = c.getContext('2d');
@@ -625,6 +691,18 @@ function icon_cells() {
   return c;
 }
 
+function icon_slugs() {
+  const c = make_canvas(32, 32), g = c.getContext('2d');
+  const gr = g.createRadialGradient(16, 16, 2, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(130,255,160,0.4)'); gr.addColorStop(1, 'rgba(60,200,100,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  for (const [x, y] of [[6, 9], [13, 5], [20, 9]]) {
+    r(g, x, y, 7, 19, OUT); r(g, x + 1, y + 5, 5, 13, '#3c4b44'); r(g, x + 1, y + 5, 2, 13, '#8fa69b');
+    poly(g, [[x + 1, y + 6], [x + 3.5, y], [x + 6, y + 6]], '#d8ffe2'); r(g, x + 1, y + 12, 5, 2, '#5dff8c');
+  }
+  return c;
+}
+
 function weapon_icon(kind) {
   const c = make_canvas(40, 32), g = c.getContext('2d');
   const gr = g.createRadialGradient(20, 16, 2, 20, 16, 20);
@@ -645,6 +723,21 @@ function weapon_icon(kind) {
     for (let i = 0; i < 3; i++) { r(g, -6, -7 + i * 4.5, 26, 4, OUT); r(g, -5, -6 + i * 4.5, 24, 2, '#77838f'); r(g, -5, -6 + i * 4.5, 20, 1, '#c2ced8'); }
     r(g, 14, -7, 4, 13, '#333b44'); r(g, 17, -7, 2, 13, '#1a1f24');
     r(g, -2, 6, 8, 6, '#3a2a1a');
+    g.restore();
+  } else if (kind === 'J') {
+    // railgun
+    g.save(); g.translate(20, 17); g.rotate(-0.18);
+    r(g, -19, -4, 13, 11, OUT); r(g, -18, -3, 11, 6, '#4c5d54'); r(g, -16, 3, 5, 5, '#26302c');
+    r(g, -7, -6, 27, 4, OUT); r(g, -6, -5, 25, 2, '#a8c2b5'); r(g, -7, 2, 27, 4, OUT); r(g, -6, 3, 25, 2, '#6f867b');
+    r(g, -6, -2, 25, 4, '#0c3a1e'); r(g, -5, -1, 24, 2, '#9dffb0');
+    for (let i = 0; i < 4; i++) r(g, -3 + i * 6, -7, 2, 14, '#26302c');
+    g.restore();
+  } else if (kind === 'B') {
+    // hellbouncer
+    g.save(); g.translate(20, 17); g.rotate(-0.15);
+    r(g, -18, -3, 12, 7, OUT); r(g, -17, -2, 10, 5, '#7a4327');
+    ell(g, 0, 2, 10, 9, OUT); ell(g, 0, 2, 8.5, 7.5, '#4b3c2c'); for (const [x, y] of [[-4, 0], [4, 0], [0, 6], [0, -3]]) ell(g, x, y, 2.2, 2.2, '#e0562a');
+    r(g, 5, -7, 14, 11, OUT); r(g, 6, -6, 12, 9, '#6d7a86'); r(g, 6, -6, 12, 2, '#b1c0cc'); r(g, 17, -5, 2, 7, '#050607');
     g.restore();
   } else {
     // nova lance
@@ -810,6 +903,7 @@ export function build_enemy_art() {
     imp: { frames: frame_set(imp_frame), corpse: sprite_tex(imp_corpse()) },
     brute: { frames: frame_set(brute_frame), corpse: sprite_tex(brute_corpse()) },
     tyrant: { frames: frame_set(tyrant_frame), corpse: sprite_tex(tyrant_corpse()) },
+    warden: { frames: frame_set(warden_frame), corpse: sprite_tex(warden_corpse()) },
     hound: { frames: frame_set(hound_frame), corpse: sprite_tex(hound_corpse()) },
     wisp: { frames: frame_set(wisp_frame), corpse: sprite_tex(wisp_corpse()) },
   };
@@ -829,5 +923,8 @@ export function build_pickup_art() {
     scattergun: { tex: mk(weapon_icon('S')), w: 2.2 },
     vulcan: { tex: mk(weapon_icon('V')), w: 2.3 },
     nova: { tex: mk(weapon_icon('N')), w: 2.4 },
+    railgun: { tex: mk(weapon_icon('J')), w: 2.4 },
+    bouncer: { tex: mk(weapon_icon('B')), w: 2.2 },
+    slugs: { tex: mk(icon_slugs()), w: 1.45 },
   };
 }

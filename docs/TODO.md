@@ -1,10 +1,39 @@
 # HELLGATE — v3 work plan
 
-**Status (v3.0 pass shipped in tree):** W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W20 done; W17 (lane flow fields + 8-neighbour Dijkstra + separation) done in part; W18 W19 W21 W22 W23 W24 W25 open.
+**Status (v3.0 pass shipped in tree):** W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W20 done; W17 (lane flow fields + 8-neighbour Dijkstra + separation) done in part; W18 W21 W22 W23 done; W19 W24 done in part; W25 open. Current priorities are in "Roadmap" just below.
 
 Source: maya's playtest review list. Order = order of attack: visible breakage first, then combat core, then systems, then platform.
 Size: **S** < 1 h · **M** one sitting · **L** several sessions · **XL** multi-session.
 Done = Playwright smoke passes with zero console errors, screenshot in `docs/screenshots/`, README/HUD copy matches, `node scripts/build.mjs` and `node scripts/validate-levels.mjs` clean.
+
+---
+
+## Roadmap (2026-12-31)
+
+### Check by hand
+1. **Late-game difficulty on SLAYER.** A bot (`scripts/bot.js`) finished all 3 GRUNT runs. On SLAYER it clears sectors 1-3 most of the time and hits a wall from sector 5 on. A person learns and it does not, so play sectors 5-7 before changing numbers. Main damage sources there: grunts, imps and hounds, not bosses.
+2. **How it feels in the hand:** recoil pattern, headshot height (top 20%), Warden leap timing (0.78 s), grenade bounce.
+3. **How it sounds:** left/right placement and the new sounds were run without errors but nobody has listened to them.
+4. **Gamepad** on real hardware.
+
+### Next
+1. **W19 shadows** behind a quality toggle.
+2. **Sunken pits and arches** (raised ground is in; lowered ground is not).
+3. **Per-sector palettes** for demons (rest of W24), **crosshair options**, **colour-blind-safe gate**.
+4. **W25 world scores**, then co-op. Co-op is a rebuild of the simulation, so keep it last.
+
+### Done in the feel pass
+- W18 raised ground: balconies, half steps, towers, beams; demons vault; shots and blasts respect height.
+- W23 gun feel: tracers from the barrel, learnable recoil, spread-driven crosshair, headshots, kill marks, spent shells.
+- W22 Railgun and Hellbouncer. Second boss: Bone Warden. W24 cursed elites.
+- Placed sound, brighter sectors, short HUD weapon names, `?perf=1`.
+- Fixed: retries could restore 1 HP forever; Endless wave 1 slept out of sight; the service worker served old builds on localhost. Builds are now version-stamped, so players never need to clear their cache.
+
+### Done in this pass
+- **Bugs:** dead demons no longer count against the surge cap; dash kill bonus no longer shortens the wrong way; vent cap enforced; blasts stopped by walls; GREED applied once; SWARM pierces with Ripper and Vulcan; idle gamepad no longer cancels the keyboard; abandoned Endless and Daily runs are recorded; dash pip no longer shows full early; demons route around lava and can climb out.
+- **Play field:** two-cell corridors, larger halls, a second link for single-door halls, lava never cuts the dry route. `validate-gen.mjs 200`: 1,400 maps, 0 bad.
+- **Feel:** spring camera and gun, smooth shake, landing dip, strafe lean, dash FOV kick, squash and stretch, knockback, thrown deaths, bouncing loot, attack tells, hurt direction arcs, rocket-jump, jump buffer.
+- **Settings:** key rebinding (W21), screen shake, FOV.
 
 ---
 

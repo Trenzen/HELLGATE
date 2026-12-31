@@ -14,9 +14,12 @@ const PALETTES = [
 
 const PICKUP_CHARS = {
   '+': 'medkit', m: 'medkit_big', a: 'armor', A: 'ammo', K: 'belt', s: 'shells', R: 'rockets', C: 'cells',
-  S: 'scattergun', V: 'vulcan', L: 'nova',
+  S: 'scattergun', V: 'vulcan', L: 'nova', J: 'railgun', N: 'bouncer', u: 'slugs',
 };
 const ENEMY_CHARS = { e: 'grunt', i: 'imp', b: 'brute', t: 'tyrant', h: 'hound', w: 'wisp' };
+
+// floor, half step (walked up), ledge (jump or dash), tower (jump from a ledge)
+export const FLOOR_LEVELS = [0, 0.55, 1.1, 2.2];
 
 function repeat_tex(tex, rx, ry) {
   const t = tex.clone();
@@ -42,6 +45,8 @@ export class World {
     const n = this.w * this.h;
     this.solid = new Uint8Array(n);
     this.lava = new Uint8Array(n);
+    this.hgt = new Float32Array(n);
+    if (level.heights) for (let i = 0; i < n; i++) this.hgt[i] = FLOOR_LEVELS[+level.heights[Math.floor(i / this.w)][i % this.w]] || 0;
     this.lava_cells = [];
     this.enemy_spawns = [];
     this.pickup_spawns = [];
@@ -70,6 +75,19 @@ export class World {
   cell_of(x, z) { return { cx: Math.floor((x - this.ox) / CELL), cz: Math.floor((z - this.oz) / CELL) }; }
   is_solid(cx, cz) { return !this.in_bounds(cx, cz) || this.solid[this.idx(cx, cz)] === 1; }
   is_solid_at(x, z) { const c = this.cell_of(x, z); return this.is_solid(c.cx, c.cz); }
+  floor_at(x, z) { const c = this.cell_of(x, z); return this.in_bounds(c.cx, c.cz) ? this.hgt[this.idx(c.cx, c.cz)] : 0; }
+  // highest floor under a circle that is no higher than maxY: what a body standing there rests on
+  support(x, z, r, maxY) {
+    let top = 0;
+    const c0 = Math.floor((x - r - this.ox) / CELL), c1 = Math.floor((x + r - this.ox) / CELL);
+    const r0 = Math.floor((z - r - this.oz) / CELL), r1 = Math.floor((z + r - this.oz) / CELL);
+    for (let cz = r0; cz <= r1; cz++) for (let cx = c0; cx <= c1; cx++) {
+      if (this.is_solid(cx, cz)) continue;
+      const h = this.hgt[this.idx(cx, cz)];
+      if (h > top && h <= maxY) top = h;
+    }
+    return top;
+  }
   is_lava_cell(cx, cz) { return this.in_bounds(cx, cz) && this.lava[this.idx(cx, cz)] === 1; }
 
   _parse() {
@@ -198,6 +216,9 @@ export class World {
       }
     }
 
+    this._build_torches();
+    this._build_platforms();
+
     // ---------------- exit gate
     const ep = this.exit;
     this.exit_pad_mat = new THREE.MeshBasicMaterial({ color: 0xff2a1a, side: THREE.DoubleSide });
@@ -221,6 +242,107 @@ export class World {
     this.exit_unlocked = false;
   }
 
+  // Wall torches: flame, wall wash and floor pool as additive quads merged into one draw call.
+  // No real lights, so they cost nothing per pixel in the lit materials. They make far walls and corners readable.
+  _build_torches() {
+    const { ox, oz } = this, pos = [], uv = [], idx = [], placed = [];
+    const quad = (a, b, c, d) => {
+      const i = pos.length / 3;
+      pos.push(...a, ...b, ...c, ...d); uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+      idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    };
+    for (let cz = 0; cz < this.h; cz++) for (let cx = 0; cx < this.w; cx++) {
+      if (this.is_solid(cx, cz)) continue;
+      for (const [dx, dz] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+        if (!this.is_solid(cx + dx, cz + dz)) continue;
+        // wall-face centre, nudged into the room
+        const x = ox + (cx + 0.5 + dx * 0.5) * CELL - dx * 0.04, z = oz + (cz + 0.5 + dz * 0.5) * CELL - dz * 0.04;
+        if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < 10.5)) continue;
+        placed.push({ x, z });
+        const tx = -dz, tz = dx, y = 2.7; // tangent along the wall
+        const wall = (s, h, cy, off) => {
+          const wx = x - dx * off, wz = z - dz * off;
+          quad([wx - tx * s, cy - h, wz - tz * s], [wx + tx * s, cy - h, wz + tz * s], [wx + tx * s, cy + h, wz + tz * s], [wx - tx * s, cy + h, wz - tz * s]);
+        };
+        wall(1.9, Math.min(1.9, this.wallH - y), y, 0);
+        wall(0.2, 0.42, y + 0.1, 0.1);
+        wall(0.1, 0.24, y, 0.14);
+        const fx = x - dx * 1.0, fz = z - dz * 1.0, f = 1.6; // floor pool, kept clear of the wall plane
+        quad([fx - tx * f - dx, 0.05, fz - tz * f - dz], [fx + tx * f - dx, 0.05, fz + tz * f - dz], [fx + tx * f + dx * 0.96, 0.05, fz + tz * f + dz * 0.96], [fx - tx * f + dx * 0.96, 0.05, fz - tz * f + dz * 0.96]);
+      }
+    }
+    if (!placed.length) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    this.torch_mat = new THREE.MeshBasicMaterial({ map: this.textures.glow.white, color: this.palette.lavaLight || 0xff8a3a, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(geo, this.torch_mat);
+    mesh.renderOrder = 1;
+    this.group.add(mesh);
+    this.disposables.push(geo, this.torch_mat);
+  }
+
+  // raised ground (floor-textured tops, accent-wall sides, a lit lip so edges read in the dark) and ceiling beams
+  _build_platforms() {
+    const { ox, oz, wallH, textures, palette } = this;
+    const mk = () => ({ pos: [], norm: [], uv: [], idx: [] });
+    const top = mk(), side = mk(), lip = mk();
+    const quad = (m, a, b, c, d, n, u, v) => {
+      const i = m.pos.length / 3;
+      m.pos.push(...a, ...b, ...c, ...d); m.norm.push(...n, ...n, ...n, ...n); m.uv.push(0, 0, u, 0, u, v, 0, v);
+      m.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    };
+    for (let cz = 0; cz < this.h; cz++) for (let cx = 0; cx < this.w; cx++) {
+      const h = this.hgt[this.idx(cx, cz)];
+      if (!h) continue;
+      const x0 = ox + cx * CELL, x1 = x0 + CELL, z0 = oz + cz * CELL, z1 = z0 + CELL;
+      quad(top, [x0, h, z1], [x1, h, z1], [x1, h, z0], [x0, h, z0], [0, 1, 0], 1, 1);
+      for (const [dx, dz, a, b] of [[1, 0, [x1, z1], [x1, z0]], [-1, 0, [x0, z0], [x0, z1]], [0, 1, [x0, z1], [x1, z1]], [0, -1, [x1, z0], [x0, z0]]]) {
+        if (this.is_solid(cx + dx, cz + dz)) continue;
+        const lo = this.hgt[this.idx(cx + dx, cz + dz)];
+        if (lo >= h) continue;
+        quad(side, [a[0], lo, a[1]], [b[0], lo, b[1]], [b[0], h, b[1]], [a[0], h, a[1]], [dx, 0, dz], 1, (h - lo) / CELL);
+        const k = 0.015;
+        quad(lip, [a[0] + dx * k, h - 0.09, a[1] + dz * k], [b[0] + dx * k, h - 0.09, b[1] + dz * k], [b[0] + dx * k, h, b[1] + dz * k], [a[0] + dx * k, h, a[1] + dz * k], [dx, 0, dz], 1, 1);
+      }
+    }
+    for (const r of this.level.rooms || []) {
+      const z0 = oz + r.z * CELL, z1 = z0 + r.h * CELL, b = wallH - 0.6, w = 0.32;
+      for (let c = 1; c < r.w; c += 2) {
+        const x = ox + (r.x + c) * CELL, len = (z1 - z0) / CELL;
+        quad(side, [x - w, b, z0], [x + w, b, z0], [x + w, b, z1], [x - w, b, z1], [0, -1, 0], 0.16, len);
+        quad(side, [x + w, b, z1], [x + w, b, z0], [x + w, wallH, z0], [x + w, wallH, z1], [1, 0, 0], len, 0.15);
+        quad(side, [x - w, b, z0], [x - w, b, z1], [x - w, wallH, z1], [x - w, wallH, z0], [-1, 0, 0], len, 0.15);
+        for (const z of [z0, z1]) quad(side, [x - w, b, z], [x + w, b, z], [x + w, wallH, z], [x - w, wallH, z], [0, 0, z === z0 ? -1 : 1], 0.16, 0.15);
+      }
+    }
+    const add = (m, mat) => {
+      if (!m.idx.length) { mat.dispose(); return; }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(m.norm, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(m.uv, 2));
+      geo.setIndex(m.idx);
+      this.group.add(new THREE.Mesh(geo, mat));
+      this.disposables.push(geo, mat);
+    };
+    add(top, new THREE.MeshLambertMaterial({ map: textures.floor[palette.floor] }));
+    add(side, new THREE.MeshLambertMaterial({ map: textures.wall[palette.wall.B], side: THREE.DoubleSide }));
+    add(lip, new THREE.MeshBasicMaterial({ color: palette.lavaLight || 0xff8a3a }));
+  }
+
+  // yaw that looks down the longest open line from (x,z), so a sector never starts nose-first against a wall
+  open_yaw(x, z) {
+    let best = -Math.PI / 2, far = -1;
+    for (let i = 0; i < 16; i++) {
+      const yaw = i / 16 * Math.PI * 2, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+      const d = this.raycast(x, z, fx, fz, 60);
+      if (d > far + 0.01) { far = d; best = yaw; }
+    }
+    return best;
+  }
+
   set_exit_unlocked(v) {
     if (this.exit_unlocked === v) return;
     this.exit_unlocked = v;
@@ -235,6 +357,7 @@ export class World {
   }
 
   update(dt, t) {
+    if (this.torch_mat) this.torch_mat.opacity = 0.44 + Math.sin(t * 11) * 0.03 + Math.sin(t * 7.3 + 1) * 0.035;
     if (this.lava_tex) {
       this.lava_tex.offset.x = t * 0.035 % 1;
       this.lava_tex.offset.y = (Math.sin(t * 0.6) * 0.02 + t * 0.02) % 1;
@@ -249,13 +372,13 @@ export class World {
     }
   }
 
-  // push a circle (x,z,r) out of solid cells; returns corrected [x,z]
-  resolve_circle(x, z, r) {
+  // push a circle (x,z,r) out of solid cells, and out of ground higher than maxY; returns corrected [x,z]
+  resolve_circle(x, z, r, maxY = Infinity) {
     for (let iter = 0; iter < 2; iter++) {
       const c0 = Math.floor((x - r - this.ox) / CELL), c1 = Math.floor((x + r - this.ox) / CELL);
       const r0 = Math.floor((z - r - this.oz) / CELL), r1 = Math.floor((z + r - this.oz) / CELL);
       for (let cz = r0; cz <= r1; cz++) for (let cx = c0; cx <= c1; cx++) {
-        if (!this.is_solid(cx, cz)) continue;
+        if (!this.is_solid(cx, cz) && this.hgt[this.idx(cx, cz)] <= maxY) continue;
         const minx = this.ox + cx * CELL, maxx = minx + CELL;
         const minz = this.oz + cz * CELL, maxz = minz + CELL;
         const nx = Math.max(minx, Math.min(x, maxx)), nz = Math.max(minz, Math.min(z, maxz));
@@ -295,11 +418,49 @@ export class World {
     return maxDist;
   }
 
+  // the same march in 3D, so raised ground stops shots. Direction must be unit length; returns distance.
+  raycast3(ox_, oy, oz_, dx, dy, dz, range) {
+    if (this.is_solid_at(ox_, oz_)) return 0;
+    let max = range;
+    if (dy > 1e-4) max = Math.min(max, (this.wallH - 0.06 - oy) / dy);
+    let cx = Math.floor((ox_ - this.ox) / CELL), cz = Math.floor((oz_ - this.oz) / CELL);
+    const stepX = dx > 0 ? 1 : -1, stepZ = dz > 0 ? 1 : -1;
+    const tDeltaX = dx !== 0 ? Math.abs(CELL / dx) : Infinity, tDeltaZ = dz !== 0 ? Math.abs(CELL / dz) : Infinity;
+    let tMaxX = dx !== 0 ? (this.ox + (cx + (dx > 0 ? 1 : 0)) * CELL - ox_) / dx : Infinity;
+    let tMaxZ = dz !== 0 ? (this.oz + (cz + (dz > 0 ? 1 : 0)) * CELL - oz_) / dz : Infinity;
+    let t0 = 0;
+    for (let guard = 0; guard < 512; guard++) {
+      const h = this.hgt[this.idx(cx, cz)], t1 = Math.min(tMaxX, tMaxZ);
+      if (t0 > 0 && oy + dy * t0 < h) return Math.min(max, t0);
+      if (dy < -1e-4) { const th = (h + 0.06 - oy) / dy; if (th <= t1) return Math.min(max, Math.max(t0, th)); }
+      if (t1 >= max) return max;
+      if (tMaxX < tMaxZ) { tMaxX += tDeltaX; cx += stepX; } else { tMaxZ += tDeltaZ; cz += stepZ; }
+      if (this.is_solid(cx, cz)) return t1;
+      t0 = t1;
+    }
+    return max;
+  }
+  los3(x1, y1, z1, x2, y2, z2) {
+    const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, d = Math.hypot(dx, dy, dz);
+    return d < 0.001 || this.raycast3(x1, y1, z1, dx / d, dy / d, dz / d, d) >= d - 0.05;
+  }
+
   los(x1, z1, x2, z2) {
     const dx = x2 - x1, dz = z2 - z1;
     const d = Math.hypot(dx, dz);
     if (d < 0.001) return true;
     return this.raycast(x1, z1, dx / d, dz / d, d) >= d - 0.05;
+  }
+
+  // does the straight line between two points pass over lava?
+  crosses_lava(x1, z1, x2, z2) {
+    if (!this.lava_cells.length) return false;
+    const d = Math.hypot(x2 - x1, z2 - z1), n = Math.ceil(d / (CELL * 0.3));
+    for (let i = 1; i < n; i++) {
+      const k = i / n, c = this.cell_of(x1 + (x2 - x1) * k, z1 + (z2 - z1) * k);
+      if (this.is_lava_cell(c.cx, c.cz)) return true;
+    }
+    return false;
   }
 
   // nearest walkable cell to (cx,cz), searched in rings up to 4 cells out
@@ -317,7 +478,8 @@ export class World {
     return -1;
   }
 
-  // 8-neighbour Dijkstra into `flow` with a binary heap. No corner cutting, lava costs 6.
+  // 8-neighbour Dijkstra into `flow` with a binary heap. No corner cutting. Demons refuse to
+  // step into lava, so it is priced as a last resort.
   _dijkstra(flow, start) {
     const n = this.w * this.h, dist = this.flow_dist, hi = this._heap_i, hd = this._heap_d;
     dist.fill(Infinity); flow.fill(-2);
@@ -360,7 +522,7 @@ export class World {
         if (this.solid[ni]) continue;
         // diagonals only when both orthogonals are open — keeps demons off wall corners
         if (dx && dz && (this.solid[this.idx(bx + dx, bz)] || this.solid[this.idx(bx, bz + dz)])) continue;
-        const nd = cd + (dx && dz ? 1.4142 : 1) * (this.lava[ni] ? 6 : 1);
+        const nd = cd + (dx && dz ? 1.4142 : 1) * (this.lava[ni] ? 60 : 1);
         if (nd < dist[ni]) { dist[ni] = nd; flow[ni] = cur; push(ni, nd); }
       }
     }

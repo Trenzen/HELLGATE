@@ -163,6 +163,25 @@ export class AudioEngine {
     if (fn) { this.resume(); fn(this, vol, pitch); }
   }
 
+  // same voice, placed: pan -1 (left) .. 1 (right); sounds from behind are muffled so you know to turn
+  play_at(name, vol, pitch, pan = 0, behind = false) {
+    if (!this.enabled || !this.ctx || this.muted) return;
+    const bus = this.sfxBus;
+    this.sfxBus = this._placed(Math.round(pan * 4), behind);
+    try { this.play(name, vol, pitch); } finally { this.sfxBus = bus; }
+  }
+  _placed(slot, behind) {
+    if (!this.ctx.createStereoPanner) return this.sfxBus;
+    const k = slot + (behind ? 'b' : 'f');
+    this._spots = this._spots || {};
+    if (!this._spots[k]) {
+      const pan = this.ctx.createStereoPanner(); pan.pan.value = slot / 4 * 0.85; pan.connect(this.sfxBus);
+      const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = behind ? 1700 : 20000; f.connect(pan);
+      this._spots[k] = f;
+    }
+    return this._spots[k];
+  }
+
   // ------------------------------------------------------------ music
   _tick() {
     if (!this.ctx || this.ctx.state !== 'running') return;
@@ -266,6 +285,23 @@ const SFX = {
     a._noise_hit(0.3, 0.5 * v, { f0: 3400, f1: 500, type: 'bandpass', q: 1.4 });
     a._tone('sine', 95, 32, 0.42, 0.8 * v);
   },
+  rail(a, v) {
+    a._tone('sawtooth', 3400, 210, 0.22, 0.34 * v, { glide: 0.6 });
+    a._noise_hit(0.12, 0.8 * v, { f0: 4200, f1: 700, q: 0.8 });
+    a._tone('sine', 150, 30, 0.38, 0.95 * v);
+    a._tone('square', 74, 40, 0.2, 0.35 * v, { lp: 600 });
+    a._noise_hit(0.05, 0.3 * v, { f0: 2600, q: 1.4, delay: 0.42 }); // bolt
+    a._noise_hit(0.06, 0.3 * v, { f0: 1700, q: 1.4, delay: 0.56 });
+  },
+  hit_tick(a, v, p = 1) { a._tone('square', 1500 * p, 1100 * p, 0.022, 0.16 * v, { lp: 3600 }); },
+  crit(a, v, p = 1) {
+    a._tone('triangle', 2100 * p, 2100 * p, 0.09, 0.4 * v);
+    a._tone('sine', 3150 * p, 3150 * p, 0.12, 0.22 * v, { delay: 0.012 });
+  },
+  kill_tick(a, v, p = 1) {
+    a._tone('square', 620 * p, 310 * p, 0.07, 0.24 * v, { lp: 2400 });
+    a._tone('sine', 180, 60, 0.1, 0.45 * v);
+  },
   explosion(a, v) {
     a._noise_hit(0.85, 1.0 * v, { f0: 1500, f1: 55, type: 'lowpass', q: 0.5 });
     a._noise_hit(0.25, 0.55 * v, { f0: 320, q: 0.6 });
@@ -304,6 +340,17 @@ const SFX = {
     a._tone('square', 46, 34, 1.0, 0.35 * v, { lp: 300 });
     a._noise_hit(0.85, 0.42 * v, { f0: 380, f1: 170, type: 'bandpass', q: 0.8 });
   },
+  warden_roar(a, v) {
+    for (let i = 0; i < 7; i++) a._noise_hit(0.035, 0.4 * v, { f0: 1500 - i * 110, q: 5, delay: i * 0.055 }); // bone rattle
+    a._tone('sawtooth', 74, 118, 0.8, 0.5 * v, { lp: 700, glide: 0.5, delay: 0.1 });
+    a._tone('square', 37, 52, 0.85, 0.35 * v, { lp: 260, delay: 0.1 });
+    a._noise_hit(0.6, 0.3 * v, { f0: 260, f1: 640, type: 'bandpass', q: 1.6, delay: 0.12 });
+  },
+  slam(a, v, p = 1) {
+    a._tone('sine', 120 * p, 24, 0.5, 1.0 * v);
+    a._noise_hit(0.4, 0.8 * v, { f0: 700 * p, f1: 70, type: 'lowpass', q: 0.6 });
+    a._noise_hit(0.07, 0.6 * v, { f0: 1400 * p, q: 1.1 });
+  },
   tyrant_die(a, v) {
     a._tone('sawtooth', 180, 34, 1.15, 0.6 * v, { lp: 1000, glide: 0.8 });
     a._tone('sawtooth', 240, 40, 1.05, 0.4 * v, { lp: 900, glide: 0.7, delay: 0.04 });
@@ -341,6 +388,14 @@ const SFX = {
   level_clear(a, v) {
     [220, 261.6, 329.6, 440, 523.3, 659.3].forEach((f, i) => a._tone('square', f, f, 0.28, 0.18 * v, { lp: 2400, delay: i * 0.11 }));
     a._tone('sawtooth', 82.4, 82.4, 1.2, 0.25 * v, { lp: 700 });
+  },
+  dash_ready(a, v) {
+    a._tone('sine', 520, 780, 0.07, 0.3 * v);
+    a._tone('sine', 780, 1040, 0.06, 0.2 * v, { delay: 0.045 });
+  },
+  bounce(a, v, p = 1) {
+    a._tone('sine', 300 * p, 140 * p, 0.06, 0.28 * v);
+    a._noise_hit(0.025, 0.16 * v, { f0: 1500 * p, q: 1.2 });
   },
   dash(a, v) {
     a._noise_hit(0.22, 0.42 * v, { f0: 500, f1: 2600, q: 1.1, sweep: 0.8 });

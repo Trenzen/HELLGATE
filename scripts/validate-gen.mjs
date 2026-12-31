@@ -30,6 +30,13 @@ for (let li = 0; li < LEVELS.length; li++) {
       if (rows[z][x] === 'Z') Z.push([x, z]);
     }
     if (P.length !== 1 || X.length !== 1 || Z.length !== 1) { console.log('ROLES', li, k, P.length, X.length, Z.length); bad++; }
+    // raised cells: never under props that sit on the floor, and every tall one is next to something you can jump from
+    for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
+      const hh = Number(lv.heights[z][x]); if (!hh) continue;
+      sums.raised = (sums.raised || 0) + 1;
+      if ('PXZHot~#B'.includes(rows[z][x])) { console.log('RAISED', li, k, rows[z][x]); bad++; }
+      if (hh === 3 && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => lv.heights[z + dz][x + dx] === '2')) { console.log('TOWER', li, k); bad++; }
+    }
     // BFS from P over non-wall
     const seen = new Set([P[0][1] * w + P[0][0]]);
     const q = [P[0]];
@@ -57,7 +64,7 @@ for (let li = 0; li < LEVELS.length; li++) {
   }
   const avg = {};
   for (const ch of ['e', 'i', 'b', 't', 'h', '~', 'o', 'H', 'S', 'V', 'L', 'R', 'C', 'A', 'm', 'a', '+', 's', 'K', 'w']) avg[ch] = +((sums[ch] || 0) / N).toFixed(1);
-  console.log(`[${li}] ${LEVELS[li].name}: enemies ${minE}-${maxE}, minOpen ${minArea}, retreated ${retreated}/${N}, avg ${JSON.stringify(avg)}, lavaDelta ${sums.lavaDelta || 0}`);
+  console.log(`[${li}] ${LEVELS[li].name}: enemies ${minE}-${maxE}, minOpen ${minArea}, retreated ${retreated}/${N}, avg ${JSON.stringify(avg)}, lavaDelta ${sums.lavaDelta || 0}, raised ${((sums.raised || 0) / N).toFixed(1)}`);
   if (process.argv.includes('--show') && li === Number(process.argv[process.argv.indexOf('--show') + 1] || 0)) {
     console.log(sample.join('\n'));
   }
